@@ -1,0 +1,44 @@
+{
+  "name": "backend",
+  "version": "1.0.0",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "nodemon src/index.js",
+    "test": "vitest run",
+    "test:integration": "supertest",
+    "test:e2e": "playwright test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "Finova AI Backend Server",
+  "dependencies": {
+    "axios": "^1.7.2",
+    "bcryptjs": "^2.4.3",
+    "cloudinary": "^2.5.0",
+    "cookie-parser": "^1.4.6",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "helmet": "^7.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.5.0",
+    "morgan": "^1.10.0",
+    "papa-csv": "^5.3.0",
+    "rate-limit-redux": "^0.3.2",
+    "supertest": "^7.0.0",
+    "swagger-ui-express": "^5.0.0",
+    "twilio": "^5.7.3",
+    "validator": "^13.12.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.10",
+    "vitest": "^1.6.0",
+    "@supertest/preprocess": "^1.0.0",
+    "ts-node": "^10.9.2",
+    "@types/supertest": "^2.0.12",
+    "@types/jsonwebtoken": "^9.0.6",
+    "@types/node": "^20.14.2"
+  }
+}

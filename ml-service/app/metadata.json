@@ -1,0 +1,32 @@
+{
+  "model_type": "TF-IDF + MultinomialNB",
+  "categories": [
+    "food",
+    "groceries",
+    "transport",
+    "shopping",
+    "entertainment",
+    "health",
+    "education",
+    "rent",
+    "bills",
+    "utilities",
+    "travel",
+    "other"
+  ],
+  "vectorizer_params": {
+    "max_features": 5000,
+    "ngram_range": [
+      1,
+      2
+    ],
+    "stop_words": "english",
+    "min_df": 2,
+    "max_df": 0.95
+  },
+  "classifier_params": {
+    "alpha": 1.0
+  },
+  "training_samples": 2860,
+  "test_accuracy": 0.9373079287031346
+}
