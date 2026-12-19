@@ -1,7 +1,6 @@
-const express = require('express');
-const User = require('../models/User');
-const { generateToken, generateRefreshToken } = '../utils/generateToken.js';
-const { registerUser, loginUser, logoutUser, refreshToken } = '../controllers/authController.js';
+import express from 'express';
+import { registerUser, loginUser, logoutUser, refreshToken } from '../controllers/authController.js';
+import { protect } from '../middlewares/authMiddleware.js';
 
 const router = express.Router();
 
@@ -18,23 +17,23 @@ router.post('/logout', logoutUser);
 router.post('/refresh', refreshToken);
 
 // GET /api/v1/auth/me
-router.get('/me', async (req, res) => {
+router.get('/me', protect, async (req, res) => {
   try {
-    if (req.user) {
-      res.json({
+    res.json({
+      success: true,
+      data: {
         _id: req.user._id,
         name: req.user.name,
         email: req.user.email,
         phone: req.user.phone,
         currency: req.user.currency,
-        theme: req.user.theme
-      });
-    } else {
-      res.status(401).json({ message: 'Not authenticated' });
-    }
+        theme: req.user.theme,
+        notificationPreferences: req.user.notificationPreferences,
+      }
+    });
   } catch (err) {
     res.status(500).json({ error: 'Server error' });
   }
 });
 
-module.exports = router;
+export default router;

@@ -1,7 +1,7 @@
-const express = require('express');
-const { handleWhatsAppMessage, handleWhatsAppStatus, sendWhatsAppMessage, getWhatsAppConfig } = require('../controllers/whatsappController');
-const { verifyTwilioSignature } = require('../middlewares/twilioMiddleware');
-const { protect } = require('../middlewares/authMiddleware');
+import express from 'express';
+import { handleWhatsAppMessage, handleWhatsAppStatus, sendWhatsAppMessage, getWhatsAppConfig } from '../controllers/whatsappController.js';
+import { verifyTwilioSignature } from '../middlewares/twilioMiddleware.js';
+import { protect } from '../middlewares/authMiddleware.js';
 
 const router = express.Router();
 
@@ -14,4 +14,4 @@ router.post('/status', verifyTwilioSignature, handleWhatsAppStatus);
 router.post('/send', protect, sendWhatsAppMessage);
 router.get('/config', protect, getWhatsAppConfig);
 
-module.exports = router;
+export default router;

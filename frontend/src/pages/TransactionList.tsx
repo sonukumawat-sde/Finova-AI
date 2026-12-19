@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { useTheme } from '@/providers/ThemeProvider';
-import { formatCurrency, formatDate, getCategoryColor, getCategoryIcon, cn } from '@/lib/utils';
-import { Card, Button, Input, Select, SelectTrigger, SelectContent, SelectValue, RadioGroup, RadioGroupItem, RadioGroupLabel } from '@/components/ui';
+import { formatCurrency, formatDate, getCategoryColor, cn } from '@/lib/utils';
+import { Card, Button, Input } from '@/components/ui';
 import { useNavigate } from 'react-router-dom';
 import ExpenseService from '@/services/expense';
+import { Trash2, Edit2 } from 'lucide-react';
 
 export default function TransactionList() {
   const { theme } = useTheme();
@@ -103,7 +103,7 @@ export default function TransactionList() {
   });
 
   return (
-    <div className="min-h-screen bg-gray-900 dark:bg-gray-900 antialiased">
+    <div className={cn('min-h-screen antialiased', isDark ? 'bg-gray-900' : 'bg-gray-50')}>
       <nav className="border-b border-gray-700 dark:border-gray-700">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -236,9 +236,7 @@ export default function TransactionList() {
                         className={cn('p-1.5 rounded-lg hover:bg-primary/10 transition-colors')}
                         aria-label="Edit expense"
                       >
-                        <svg className="h-4 w-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 3.055A9 9 0 105.95 6.95M15 3.055a9 9 0 10-5.95 12.45M15 12a3 3 0 01-3 3H9a3 3 0 003-3 3 3 0 013 3z" />
-                        </svg>
+                        <Edit2 className="h-4 w-4 text-primary" />
                       </Button>
                       <Button
                         size="icon"
@@ -246,9 +244,7 @@ export default function TransactionList() {
                         className={cn('p-1.5 rounded-lg hover:bg-red-500/10 transition-colors')}
                         aria-label="Delete expense"
                       >
-                        <svg className="h-4 w-4 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3.586m7 4.586a3 3 0 11-5.656-5.656M15 7a3 3 0 013 3h4a3 3 0 003-3v-3.586" />
-                        </svg>
+                        <Trash2 className="h-4 w-4 text-red-500" />
                       </Button>
                     </td>
                   </tr>
@@ -261,7 +257,3 @@ export default function TransactionList() {
     </div>
   );
 }
-
-export default TransactionList;
-
-import TransactionList from '@/pages/TransactionList';

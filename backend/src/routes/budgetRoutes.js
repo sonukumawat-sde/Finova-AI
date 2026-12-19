@@ -1,7 +1,12 @@
-const express = require('express');
-const Budget = require('../models/Budget');
-const { body, param } = require('express-validator');
+import express from 'express';
+import Budget from '../models/Budget.js';
+import { body, param } from 'express-validator';
+import { protect } from '../middlewares/authMiddleware.js';
+
 const router = express.Router();
+
+// All routes require authentication
+router.use(protect);
 
 // GET /api/v1/budgets - Get all budgets for logged-in user
 router.get(
@@ -113,4 +118,4 @@ router.patch(
   }
 );
 
-module.exports = router;
+export default router;

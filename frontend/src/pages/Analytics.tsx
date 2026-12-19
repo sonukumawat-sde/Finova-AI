@@ -7,6 +7,7 @@ import { formatCurrency, formatDate, getCategoryColor, getCategoryIcon, cn } fro
 import { Card, Button, Select, SelectTrigger, SelectContent, SelectValue, Input } from '@/components/ui';
 import { useNavigate } from 'react-router-dom';
 import ExpenseService from '@/services/expense';
+import { ArrowLeft } from 'lucide-react';
 
 export default function Analytics() {
   const { theme } = useTheme();
@@ -17,19 +18,6 @@ export default function Analytics() {
   const [expenses, setExpenses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  const categoryOptions = [
-    'All',
-    'Food & Dining',
-    'Transport',
-    'Shopping',
-    'Entertainment',
-    'Bills & Utilities',
-    'Healthcare',
-    'Education',
-    'Travel',
-    'Other',
-  ];
 
   const monthOptions = [
     { value: 'current', label: 'Current Month' },
@@ -92,7 +80,7 @@ export default function Analytics() {
     .slice(0, 10);
 
   return (
-    <div className="min-h-screen bg-gray-900 dark:bg-gray-900 antialiased">
+    <div className={cn('min-h-screen antialiased', isDark ? 'bg-gray-900' : 'bg-gray-50')}>
       <nav className="border-b border-gray-700 dark:border-gray-700">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -234,12 +222,8 @@ export default function Analytics() {
               </div>
             </div>
           </div>
-        </div>)
+        )}
       </main>
     </div>
   );
 }
-
-export default Analytics;
-
-import Analytics from '@/pages/Analytics';

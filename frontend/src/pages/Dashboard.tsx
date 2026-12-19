@@ -1,12 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { useTheme } from '@/providers/ThemeProvider';
-import { formatCurrency, formatDate, getCategoryColor, getCategoryIcon, cn } from '@/lib/utils';
-import { Card, Button } from '@/components/ui';
-import { useNavigate } from 'react-router-dom';
-import ExpenseService from '@/services/expense';
+import { cn } from '@/lib/utils';
+import { Card } from '@/components/ui';
+import { TrendingUp, TrendingDown, Grid } from 'lucide-react';
 
 const SummaryCard = ({
   title,
@@ -30,7 +27,6 @@ const SummaryCard = ({
   const borderColor = isDark ? 'border-gray-700' : 'border-gray-200';
 
   const changeColor = change >= 0 ? 'text-green-400' : 'text-red-400';
-  const changeIcon = change >= 0 ? 'TrendingUp' : 'TrendingDown';
 
   return (
     <Card
@@ -38,23 +34,22 @@ const SummaryCard = ({
         'p-5',
         bgColor,
         borderColor,
-        rounded-xl,
-        shadow-sm,
-        border-t-4,
-        { [borderColor]: true },
+        'rounded-xl',
+        'shadow-sm',
+        'border-t-4',
         className,
       )}
     >
       <div className="flex items-start justify-between">
         <div>
-          <h3 className={cn(textColor, text-sm, mb-1)}>{title}</h3>
-          <p className={cn(textColor, text-sm, opacity-80)}>This month</p>
+          <h3 className={cn(textColor, 'text-sm', 'mb-1')}>{title}</h3>
+          <p className={cn(textColor, 'text-sm', 'opacity-80')}>This month</p>
         </div>
         <div className="flex items-center gap-2">
           <Icon
             className={cn('h-5 w-5', change >= 0 ? 'text-green-400' : 'text-red-400')}
           />
-          <span className={cn(changeColor, text-sm, font-medium)}>
+          <span className={cn(changeColor, 'text-sm', 'font-medium')}>
             {change > 0 ? `+${change}` : change}
           </span>
         </div>
@@ -66,12 +61,9 @@ const SummaryCard = ({
 export default function Dashboard() {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
-  const bgGradient = isDark
-    ? 'from-gray-900 via-gray-800/50 to-gray-700'
-    : 'from-white to-gray-50';
 
   return (
-    <div className="min-h-screen bg-gray-900 dark:bg-gray-900 antialiased">
+    <div className={cn('min-h-screen antialiased', isDark ? 'bg-gray-900' : 'bg-gray-50')}>
       <nav className="border-b border-gray-700 dark:border-gray-700">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -182,7 +174,3 @@ export default function Dashboard() {
     </div>
   );
 }
-
-export default Dashboard;
-
-import Dashboard from '@/pages/Dashboard';

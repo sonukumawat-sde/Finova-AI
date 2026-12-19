@@ -1,11 +1,11 @@
-const User = require('../models/User');
-const jwt = require('jsonwebtoken');
-const crypto = require('crypto');
+import User from '../models/User.js';
+import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
 
 // @desc    Register new user
 // @route   POST /api/v1/auth/register
 // @access  Public
-const registerUser = async (req, res) => {
+export const registerUser = async (req, res) => {
   const { name, email, password, phone } = req.body;
 
   // Validate required fields
@@ -58,7 +58,7 @@ const registerUser = async (req, res) => {
 // @desc    Login user
 // @route   POST /api/v1/auth/login
 // @access  Public
-const loginUser = async (req, res) => {
+export const loginUser = async (req, res) => {
   const { email, password } = req.body;
 
   // Find user by email
@@ -99,7 +99,7 @@ const loginUser = async (req, res) => {
 // @desc    Logout user
 // @route   POST /api/v1/auth/logout
 // @access  Private
-const logoutUser = async (req, res) => {
+export const logoutUser = async (req, res) => {
   if (req.user) {
     // In a real app, you would invalidate the token on the server
     // For now, just send success response
@@ -112,15 +112,15 @@ const logoutUser = async (req, res) => {
 // @desc    Refresh access token
 // @route   POST /api/v1/auth/refresh
 // @access  Private
-const refreshToken = async (req, res) => {
-  const { refreshToken } = req.body;
+export const refreshToken = async (req, res) => {
+  const { refreshToken: token } = req.body;
 
-  if (!refreshToken) {
+  if (!token) {
     return res.status(401).json({ message: 'Refresh token required' });
   }
 
   try {
-    const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
+    const decoded = jwt.verify(token, process.env.JWT_REFRESH_SECRET);
     const user = await User.findById(decoded.id).select('-password -__v');
 
     if (!user) {
@@ -140,5 +140,3 @@ const refreshToken = async (req, res) => {
     res.status(403).json({ message: 'Invalid refresh token' });
   }
 };
-
-module.exports = { registerUser, loginUser, logoutUser, refreshToken };

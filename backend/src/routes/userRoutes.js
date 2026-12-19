@@ -1,13 +1,13 @@
-const express = require('express');
-const { body } = require('express-validator');
-const { protect } = require('../middlewares/authMiddleware');
-const {
+import express from 'express';
+import { body } from 'express-validator';
+import { protect } from '../middlewares/authMiddleware.js';
+import {
   getProfile,
   updateProfile,
   updatePreferences,
   updatePassword,
   deleteAccount,
-} = require('../controllers/userController');
+} from '../controllers/userController.js';
 
 const router = express.Router();
 
@@ -53,4 +53,4 @@ router.patch(
 // DELETE /api/v1/users/account - Delete account
 router.delete('/account', deleteAccount);
 
-module.exports = router;
+export default router;

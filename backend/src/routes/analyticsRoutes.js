@@ -1,7 +1,12 @@
-const express = require('express');
-const Expense = require('../models/Expense');
-const Budget = require('../models/Budget');
+import express from 'express';
+import Expense from '../models/Expense.js';
+import Budget from '../models/Budget.js';
+import { protect } from '../middlewares/authMiddleware.js';
+
 const router = express.Router();
+
+// All routes require authentication
+router.use(protect);
 
 // GET /api/v1/analytics - Get expense analytics
 router.get(
@@ -110,4 +115,4 @@ router.get(
   }
 );
 
-module.exports = router;
+export default router;

@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { useTheme } from '@/providers/ThemeProvider';
 import { Card, Input, Select, SelectTrigger, SelectContent, SelectValue, Button } from '@/components/ui';
 import { useNavigate } from 'react-router-dom';
+import { cn } from '@/lib/utils';
+import { ArrowLeft, LogOut, Moon, Sun, Smartphone } from 'lucide-react';
 
 export default function Settings() {
   const { theme, toggleTheme } = useTheme();
@@ -12,39 +14,44 @@ export default function Settings() {
 
   const [name, setName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
-
-  useEffect(() => {
-    // Fetch user profile
-    const storedName = localStorage.getItem('userName');
-    const storedEmail = localStorage.getItem('userEmail');
-    if (storedName) setName(storedName);
-    if (storedEmail) setEmail(storedEmail);
-  }, []);
-
-  const handleSave = async () => {
-    try {
-      localStorage.setItem('userName', name);
-      localStorage.setItem('userEmail', email);
-      alert('Profile saved successfully!');
-    } catch (err) {
-      alert('Failed to save profile');
-    }
-  };
-
   const [phone, setPhone] = useState<string>('');
+  const [user, setUser] = useState<any>(null);
 
   useEffect(() => {
     // Fetch user profile
     const storedName = localStorage.getItem('userName');
     const storedEmail = localStorage.getItem('userEmail');
     const storedPhone = localStorage.getItem('userPhone');
+    const storedUser = localStorage.getItem('user');
     if (storedName) setName(storedName);
     if (storedEmail) setEmail(storedEmail);
     if (storedPhone) setPhone(storedPhone);
+    if (storedUser) setUser(JSON.parse(storedUser));
   }, []);
 
+  const handleSave = async () => {
+    try {
+      localStorage.setItem('userName', name);
+      localStorage.setItem('userEmail', email);
+      localStorage.setItem('userPhone', phone);
+      alert('Profile saved successfully!');
+    } catch (err) {
+      alert('Failed to save profile');
+    }
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('user');
+    localStorage.removeItem('userName');
+    localStorage.removeItem('userEmail');
+    localStorage.removeItem('userPhone');
+    localStorage.removeItem('authToken');
+    localStorage.removeItem('refreshToken');
+    navigate('/login');
+  };
+
   return (
-    <div className="min-h-screen bg-gray-900 dark:bg-gray-900 antialiased">
+    <div className={cn('min-h-screen antialiased', isDark ? 'bg-gray-900' : 'bg-gray-50')}>
       <nav className="border-b border-gray-700 dark:border-gray-700">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -124,26 +131,25 @@ export default function Settings() {
               </small>
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-300 dark:text-gray-400 mb-2">
-                WhatsApp Notifications
+            <div className="flex items-center gap-3">
+              <label className="flex items-center gap-2 text-sm text-gray-400 dark:text-gray-500 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={user?.notificationPreferences?.whatsapp ?? true}
+                  onChange={(e) => {
+                    // TODO: Update user notification preferences via API
+                    // await updateNotificationPreferences(e.target.checked);
+                    setName(prev => {
+                      // State update placeholder
+                      return prev;
+                    });
+                  }}
+                  className={cn('rounded border-gray-600 dark:border-gray-500 w-5 h-5 focus:ring-primary', isDark && 'dark:border-gray-500')}
+                />
+                <span className="ml-2 text-sm text-gray-600 dark:text-gray-400">
+                  Enable WhatsApp expense tracking notifications
+                </span>
               </label>
-              <Input
-                type="checkbox"
-                checked={user?.notificationPreferences?.whatsapp ?? true}
-                onChange={(e) => {
-                  // TODO: Update user notification preferences via API
-                  // await updateNotificationPreferences(e.target.checked);
-                  setName(prev => {
-                    // State update placeholder
-                    return prev;
-                  });
-                }}
-                className={cn('rounded border-gray-600 dark:border-gray-500 w-5 h-5 focus:ring-primary', isDark && 'dark:border-gray-500')}
-              />
-              <span className="ml-2 text-sm text-gray-600 dark:text-gray-400">
-                Enable WhatsApp expense tracking notifications
-              </span>
             </div>
           </div>
 
@@ -152,6 +158,7 @@ export default function Settings() {
               onClick={handleLogout}
               className={cn('w-full px-6 py-3 rounded-lg bg-red-500 text-white hover:bg-red-600 transition-colors text-sm font-medium')}
             >
+              <LogOut className="w-4 h-4 mr-2 inline-block" />
               Log Out
             </Button>
           </div>
@@ -160,7 +167,3 @@ export default function Settings() {
     </div>
   );
 }
-
-export default Settings;
-
-import Settings from '@/pages/Settings';

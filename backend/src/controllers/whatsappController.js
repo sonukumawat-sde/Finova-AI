@@ -1,7 +1,7 @@
-const User = require('../models/User');
-const Expense = require('../models/Expense');
-const axios = require('axios');
-const { format } = require('date-fns');
+import User from '../models/User.js';
+import Expense from '../models/Expense.js';
+import axios from 'axios';
+import { format } from 'date-fns';
 
 // ML service URL for category prediction
 const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://localhost:8000';
@@ -150,7 +150,7 @@ const formatCurrency = (amountMinor, currency = 'INR') => {
  * Handle incoming WhatsApp message
  * POST /api/v1/whatsapp/webhook
  */
-const handleWhatsAppMessage = async (req, res) => {
+export const handleWhatsAppMessage = async (req, res) => {
   try {
     const { From, Body, MessageSid } = req.body;
 
@@ -272,7 +272,7 @@ Reply "undo" to delete this expense.</Message>
  * Handle WhatsApp status callbacks (delivery receipts)
  * POST /api/v1/whatsapp/status
  */
-const handleWhatsAppStatus = async (req, res) => {
+export const handleWhatsAppStatus = async (req, res) => {
   // Log status for monitoring
   console.log('WhatsApp status callback:', req.body.MessageSid, req.body.MessageStatus);
   res.status(200).send('OK');
@@ -282,7 +282,7 @@ const handleWhatsAppStatus = async (req, res) => {
  * Send WhatsApp message to user
  * POST /api/v1/whatsapp/send
  */
-const sendWhatsAppMessage = async (req, res) => {
+export const sendWhatsAppMessage = async (req, res) => {
   try {
     const { phone, message } = req.body;
 
@@ -290,7 +290,7 @@ const sendWhatsAppMessage = async (req, res) => {
       return res.status(400).json({ error: 'Phone and message are required' });
     }
 
-    const twilioClient = require('twilio')(
+    const twilioClient = (await import('twilio')).default(
       process.env.TWILIO_ACCOUNT_SID,
       process.env.TWILIO_AUTH_TOKEN
     );
@@ -314,17 +314,11 @@ const sendWhatsAppMessage = async (req, res) => {
  * Get WhatsApp configuration status
  * GET /api/v1/whatsapp/config
  */
-const getWhatsAppConfig = async (req, res) => {
+export const getWhatsAppConfig = async (req, res) => {
   res.json({
     configured: !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_WHATSAPP_NUMBER),
     webhookUrl: `${process.env.API_URL || 'http://localhost:5000'}/api/v1/whatsapp/webhook`
   });
 };
 
-module.exports = {
-  handleWhatsAppMessage,
-  handleWhatsAppStatus,
-  sendWhatsAppMessage,
-  getWhatsAppConfig,
-  parseExpenseMessage
-};
+export { parseExpenseMessage };

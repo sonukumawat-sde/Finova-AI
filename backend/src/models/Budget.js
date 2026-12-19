@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const budgetSchema = new mongoose.Schema({
   userId: {
@@ -124,4 +124,4 @@ budgetSchema.statics.getBudgetStatus = async function (userId, month, year) {
 
 const Budget = mongoose.model('Budget', budgetSchema);
 
-module.exports = Budget;
+export default Budget;

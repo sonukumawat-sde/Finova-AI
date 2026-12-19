@@ -1,5 +1,6 @@
-const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
+import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 
 const userSchema = new mongoose.Schema({
   name: {
@@ -98,4 +99,4 @@ userSchema.index({ phone: 1 }, { unique: true });
 
 const User = mongoose.model('User', userSchema);
 
-module.exports = User;
+export default User;

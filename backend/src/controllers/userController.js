@@ -1,11 +1,11 @@
-const User = require('../models/User');
-const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
+import User from '../models/User.js';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 
 /**
  * GET /api/v1/users/profile - Get user profile
  */
-const getProfile = async (req, res) => {
+export const getProfile = async (req, res) => {
   try {
     const user = await User.findById(req.user._id).select('-password -__v');
     if (!user) {
@@ -25,7 +25,7 @@ const getProfile = async (req, res) => {
 /**
  * PATCH /api/v1/users/profile - Update user profile
  */
-const updateProfile = async (req, res) => {
+export const updateProfile = async (req, res) => {
   try {
     const { name, phone, currency, timezone, theme } = req.body;
 
@@ -74,7 +74,7 @@ const updateProfile = async (req, res) => {
 /**
  * PATCH /api/v1/users/preferences - Update notification preferences
  */
-const updatePreferences = async (req, res) => {
+export const updatePreferences = async (req, res) => {
   try {
     const { notificationPreferences } = req.body;
 
@@ -109,7 +109,7 @@ const updatePreferences = async (req, res) => {
 /**
  * PATCH /api/v1/users/password - Update password
  */
-const updatePassword = async (req, res) => {
+export const updatePassword = async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
 
@@ -141,7 +141,7 @@ const updatePassword = async (req, res) => {
 /**
  * DELETE /api/v1/users/account - Delete account
  */
-const deleteAccount = async (req, res) => {
+export const deleteAccount = async (req, res) => {
   try {
     await User.findByIdAndDelete(req.user._id);
 
@@ -153,12 +153,4 @@ const deleteAccount = async (req, res) => {
     console.error('Error deleting account:', err.message);
     res.status(500).json({ error: 'Failed to delete account' });
   }
-};
-
-module.exports = {
-  getProfile,
-  updateProfile,
-  updatePreferences,
-  updatePassword,
-  deleteAccount,
 };

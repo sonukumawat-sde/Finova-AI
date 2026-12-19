@@ -1,7 +1,7 @@
-const express = require('express');
-const { body, param, query } = require('express-validator');
-const { protect } = require('../middlewares/authMiddleware');
-const {
+import express from 'express';
+import { body, param, query } from 'express-validator';
+import { protect } from '../middlewares/authMiddleware.js';
+import {
   getMyExpenses,
   getExpenses,
   getExpense,
@@ -11,7 +11,7 @@ const {
   updateExpense,
   exportExpensesCSV,
   getAnalytics,
-} = require('../controllers/expenseController');
+} from '../controllers/expenseController.js';
 
 const router = express.Router();
 
@@ -115,4 +115,4 @@ router.get(
   getAnalytics
 );
 
-module.exports = router;
+export default router;

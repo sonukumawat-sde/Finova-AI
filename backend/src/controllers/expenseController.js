@@ -1,5 +1,5 @@
-const Expense = require('../models/Expense');
-const Groq = require('groq-sdk');
+import Expense from '../models/Expense.js';
+import Groq from 'groq-sdk';
 
 /**
  * Parse expense using Groq API
@@ -37,7 +37,7 @@ async function parseWithGroq(message) {
       parsed = JSON.parse(content);
     } catch (e) {
       // If JSON parsing fails, try to extract JSON from the response
-      const jsonMatch = content.match(/\\{.*\\}/s);
+      const jsonMatch = content.match(/\{.*\}/s);
       if (jsonMatch) {
         parsed = JSON.parse(jsonMatch[0]);
       } else {
@@ -117,16 +117,16 @@ function parseExpenseDeterministic(message) {
   yesterday.setDate(yesterday.getDate() - 1);
 
   // Check for "today" keyword
-  if (/\\btoday\\b/i.test(message)) {
+  if (/\btoday\b/i.test(message)) {
     date = new Date();
   }
   // Check for "yesterday" keyword
-  else if (/\\byesterday\\b/i.test(message)) {
+  else if (/\byesterday\b/i.test(message)) {
     date = new Date(yesterday);
   }
   // Check for explicit date patterns like "12/25/2024" or "12-25-2024"
   else {
-    const dateMatch = message.match(/\\d{1,2}[\\/-]\\d{1,2}[\\/-]\\d{2,4}/);
+    const dateMatch = message.match(/\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}/);
     if (dateMatch) {
       const parsed = new Date(dateMatch[0]);
       if (!isNaN(parsed)) {
@@ -165,7 +165,7 @@ function parseExpenseDeterministic(message) {
 /**
  * GET /api/v1/expenses/my - Get expenses for logged-in user
  */
-async function getMyExpenses(req, res) {
+export async function getMyExpenses(req, res) {
   try {
     const expenses = await Expense.find({ userId: req.user._id })
       .sort({ transactionDate: -1 });
@@ -182,7 +182,7 @@ async function getMyExpenses(req, res) {
 /**
  * GET /api/v1/expenses - Get all expenses with filtering and pagination
  */
-async function getExpenses(req, res) {
+export async function getExpenses(req, res) {
   try {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 20;
@@ -237,7 +237,7 @@ async function getExpenses(req, res) {
 /**
  * GET /api/v1/expenses/:id - Get single expense
  */
-async function getExpense(req, res) {
+export async function getExpense(req, res) {
   try {
     const expense = await Expense.findOne({
       _id: req.params.id,
@@ -261,7 +261,7 @@ async function getExpense(req, res) {
 /**
  * POST /api/v1/expenses - Create a new expense
  */
-async function createExpense(req, res) {
+export async function createExpense(req, res) {
   try {
     const { amountMinor, amount, currency, category, note, transactionDate, source } = req.body;
 
@@ -319,7 +319,7 @@ async function createExpense(req, res) {
 /**
  * POST /api/v1/expenses/parse - Parse natural language expense message
  */
-async function parseExpense(req, res) {
+export async function parseExpense(req, res) {
   try {
     const { message } = req.body;
 
@@ -354,7 +354,7 @@ async function parseExpense(req, res) {
 /**
  * DELETE /api/v1/expenses/:id - Delete an expense
  */
-async function deleteExpense(req, res) {
+export async function deleteExpense(req, res) {
   try {
     const expense = await Expense.findOneAndDelete({
       _id: req.params.id,
@@ -378,7 +378,7 @@ async function deleteExpense(req, res) {
 /**
  * PATCH /api/v1/expenses/:id - Update an expense
  */
-async function updateExpense(req, res) {
+export async function updateExpense(req, res) {
   try {
     const updates = {};
 
@@ -411,7 +411,7 @@ async function updateExpense(req, res) {
 /**
  * GET /api/v1/expenses/export - Export expenses as CSV
  */
-async function exportExpensesCSV(req, res) {
+export async function exportExpensesCSV(req, res) {
   try {
     const { startDate, endDate, category } = req.query;
 
@@ -474,7 +474,7 @@ async function exportExpensesCSV(req, res) {
 /**
  * GET /api/v1/expenses/analytics - Get expense analytics
  */
-async function getAnalytics(req, res) {
+export async function getAnalytics(req, res) {
   try {
     const { startDate, endDate } = req.query;
 
@@ -550,15 +550,3 @@ async function getAnalytics(req, res) {
     res.status(500).json({ error: 'Failed to fetch analytics' });
   }
 }
-
-module.exports = {
-  getMyExpenses,
-  getExpenses,
-  getExpense,
-  createExpense,
-  parseExpense,
-  deleteExpense,
-  updateExpense,
-  exportExpensesCSV,
-  getAnalytics,
-};

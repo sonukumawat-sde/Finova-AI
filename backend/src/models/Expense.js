@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const expenseSchema = new mongoose.Schema({
   userId: {
@@ -110,4 +110,4 @@ expenseSchema.statics.getCategoryBreakdown = function (userId, startDate, endDat
 
 const Expense = mongoose.model('Expense', expenseSchema);
 
-module.exports = Expense;
+export default Expense;

@@ -1,18 +1,16 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
-import { useMutation } from '@tanstack/react-query';
 import { ExpenseService } from '@/services/expense';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 
 import { useTheme } from '@/providers/ThemeProvider';
-import { cn } from '@/lib/utils';
-import { Card, Button, Input, Select, SelectTrigger, SelectContent, SelectValue } from '@/components/ui';
-import { formatCurrency } from '@/lib/utils';
-import { TrendingUp, TrendingDown, Calendar, X } from 'lucide-react';
+import { cn, formatDate } from '@/lib/utils';
+import { Button, Input, Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui';
+import { Calendar } from 'lucide-react';
 
 const expenseSchema = yup.object({
   description: yup.string().required('Description is required').min(2, 'Minimum 2 characters'),
@@ -22,22 +20,30 @@ const expenseSchema = yup.object({
   note: yup.string(),
 });
 
+interface ExpenseFormValues {
+  description: string;
+  amount: number;
+  category: string;
+  date: Date;
+  note?: string;
+}
+
 export default function AddEditExpense() {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
   const { id } = useParams();
   const navigate = useNavigate();
-  const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm({
+  const { register, handleSubmit, setValue, formState: { errors, isSubmitting } } = useForm<ExpenseFormValues>({
     resolver: yupResolver(expenseSchema),
     defaultValues: {
       description: '',
-      amount: '',
+      amount: 0,
       category: 'Food & Dining',
       date: new Date(),
     },
   });
 
-  const [categories, setCategories] = useState([
+  const [categories] = useState([
     'Food & Dining',
     'Transport',
     'Shopping',
@@ -51,39 +57,34 @@ export default function AddEditExpense() {
 
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [isEditing, setIsEditing] = useState(false);
-  const inputRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (id) {
       setIsEditing(true);
       ExpenseService.getExpense(id).then((exp) => {
         if (exp) {
-          register({
-            description: exp.description,
-            amount: exp.amountMinor / 100,
-            category: exp.category,
-            date: new Date(exp.transactionDate),
-          });
+          setValue('description', exp.description);
+          setValue('amount', exp.amountMinor / 100);
+          setValue('category', exp.category);
+          setValue('date', new Date(exp.transactionDate));
           setSelectedDate(new Date(exp.transactionDate));
         }
       });
     } else {
-      reset({
-        description: '',
-        amount: '',
-        category: 'Food & Dining',
-        date: new Date(),
-      });
+      setValue('description', '');
+      setValue('amount', 0);
+      setValue('category', 'Food & Dining');
+      setValue('date', new Date());
     }
-  }, [id]);
+  }, [id, setValue]);
 
-  const onSubmit = async (data: any) => {
+  const onSubmit = async (data: ExpenseFormValues) => {
     try {
       if (isEditing && id) {
         await ExpenseService.updateExpense({
           id,
           description: data.description,
-          amountMinor: Math.round(parseFloat(data.amount) * 100),
+          amountMinor: Math.round(data.amount * 100),
           category: data.category,
           transactionDate: data.date.toISOString(),
           note: data.note,
@@ -91,7 +92,7 @@ export default function AddEditExpense() {
       } else {
         await ExpenseService.createExpense({
           description: data.description,
-          amountMinor: Math.round(parseFloat(data.amount) * 100),
+          amountMinor: Math.round(data.amount * 100),
           category: data.category,
           transactionDate: data.date.toISOString(),
           note: data.note,
@@ -104,8 +105,25 @@ export default function AddEditExpense() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-900 dark:bg-gray-900 antialiased">
-      <Header />
+    <div className={cn('min-h-screen antialiased', isDark ? 'bg-gray-900' : 'bg-gray-50')}>
+      <header className="border-b border-gray-700 dark:border-gray-700">
+        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-sky-500 flex items-center justify-center">
+              <svg className="h-5 w-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16l-4-4 4-4m0 0l6 6-6 6M13 10l6 6-6 6" />
+              </svg>
+            </div>
+            <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">Finova AI</h2>
+          </div>
+          <button
+            onClick={() => navigate('/transactions')}
+            className={cn('px-3 py-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors text-sm')}
+          >
+            Back to Transactions
+          </button>
+        </div>
+      </header>
 
       <main className="max-w-2xl mx-auto p-6">
         <div className="rounded-xl bg-gradient-to-br from-gray-900 to-gray-800 dark:border-gray-700 p-6 shadow-sm">
@@ -135,7 +153,7 @@ export default function AddEditExpense() {
               </label>
               <Input
                 type="number"
-                {...register('amount')}
+                {...register('amount', { valueAsNumber: true })}
                 placeholder="0.00"
                 className={cn('w-full bg-gray-800 dark:bg-gray-700 border border-gray-600 rounded-lg px-4 py-3 text-sm text-gray-200 dark:text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary transition-colors', isDark && 'dark:border-gray-600 dark:text-gray-100')}
                 required
@@ -149,19 +167,15 @@ export default function AddEditExpense() {
               <label className="block text-sm font-medium text-gray-300 dark:text-gray-400 mb-1">
                 Category
               </label>
-              <Select onValueChange={(val: string) => register('category', { value: val })}>
+              <Select onValueChange={(val: string) => setValue('category', val)}>
                 <SelectTrigger className="w-full">
-                  <SelectValue className="pl-3 pr-8 text-sm placeholder-gray-500"}
-                  </SelectValue>
+                  <SelectValue placeholder="Select category" className="pl-3 pr-8 text-sm placeholder-gray-500" />
                 </SelectTrigger>
                 <SelectContent>
                   {categories.map((category) => (
-                    <SelectValue
-                      key={category}
-                      className="py-2 px-3 text-sm focus:bg-gray-900 focus:text-gray-100"
-                    >
+                    <SelectItem key={category} value={category} className="py-2 px-3 text-sm focus:bg-gray-900 focus:text-gray-100">
                       {category}
-                    </SelectValue>
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -210,7 +224,3 @@ export default function AddEditExpense() {
     </div>
   );
 }
-
-export default AddEditExpense;
-
-import AddEditExpense from '@/pages/AddEditExpense';

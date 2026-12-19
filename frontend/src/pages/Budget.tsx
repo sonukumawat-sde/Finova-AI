@@ -7,6 +7,7 @@ import { formatCurrency, formatDate, getCategoryColor, cn } from '@/lib/utils';
 import { Card, Input, Button, Select, SelectTrigger, SelectContent, SelectValue } from '@/components/ui';
 import { useNavigate } from 'react-router-dom';
 import ExpenseService from '@/services/expense';
+import { Settings, ArrowLeft } from 'lucide-react';
 
 export default function BudgetPage() {
   const { theme } = useTheme();
@@ -76,7 +77,7 @@ export default function BudgetPage() {
   const utilization = monthlyBudget > 0 ? (spentThisMonth / monthlyBudget) * 100 : 0;
 
   return (
-    <div className="min-h-screen bg-gray-900 dark:bg-gray-900 antialiased">
+    <div className={cn('min-h-screen antialiased', isDark ? 'bg-gray-900' : 'bg-gray-50')}>
       <nav className="border-b border-gray-700 dark:border-gray-700">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -169,7 +170,3 @@ export default function BudgetPage() {
     </div>
   );
 }
-
-export default BudgetPage;
-
-import BudgetPage from '@/pages/Budget';
