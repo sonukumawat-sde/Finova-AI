@@ -2,27 +2,53 @@
 node_modules/
 backend/node_modules/
 frontend/node_modules/
-ml-service/__pycache__/
-ml-service/app/__pycache__/
-*.pyc
-*.pyo
-*.pyd
+
+# Python virtual environments & caches
+venv/
+.venv/
+env/
+ENV/
+virtualenv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
 # Environment files
 .env
+.env.*
+!.env.example
 backend/.env
+backend/.env.*
+!backend/.env.example
 frontend/.env
+frontend/.env.*
+!frontend/.env.example
 ml-service/.env
+ml-service/.env.*
+!ml-service/.env.example
 
-# Build outputs
+# Build outputs & caches
 dist/
+out/
 build/
 *.egg-info/
-*.log
+*.tsbuildinfo
+.vite/
+.cache/
 
-# IDE
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.bak
+
+# IDE & local tooling
 .vscode/
 .idea/
+.claude/
 *.swp
 *.swo
 
@@ -41,6 +67,11 @@ yarn-error.log*
 coverage/
 .nyc_output/
 
-# Misc
+# Secrets, certificates & local databases
 *.pem
-.cache/
+*.key
+*.p12
+*.pfx
+*.db
+*.sqlite
+*.sqlite3

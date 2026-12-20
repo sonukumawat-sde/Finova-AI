@@ -1,234 +1,135 @@
-# Finova AI - Expense Tracking Application
+# Finova AI
 
-A full-stack AI-powered expense tracking web application built with modern technologies.
+Full-stack AI-assisted expense tracker built with **React 18 + Vite + TypeScript**, **Node.js/Express (JavaScript ESM) + MongoDB/Mongoose**, **Groq LLM**, a **Python FastAPI `TF-IDF + MultinomialNB` ML microservice**, and **Twilio WhatsApp webhook integration**.
 
 ## Architecture
 
-### Frontend
-- **React 18** with **React Router v6**
-- **TanStack Query** for server-state management
-- **Tailwind CSS** with dark/light theme support
-- **shadcn/ui** component library
-- **Zod** for schema validation
-- **React Hook Form** for form handling
-- **Axios** for API calls
-- **Lucide React** for icons
-- **Recharts** for data visualization
+```mermaid
+flowchart LR
+  UI["React 18 + Vite + TS<br/>(httpOnly Cookie Auth)"] -->|"/api/v1/*"| API["Express 4 API<br/>(Node.js ESM)"]
+  WA["Twilio WhatsApp<br/>Webhook"] -->|"HMAC-SHA1 Signed"| API
+  API --> DB[("MongoDB<br/>User, Expense, Budget, RefreshToken")]
+  API --> GROQ["Groq LLM<br/>(llama-3.1-8b-instant)"]
+  API --> ML["FastAPI ML Service<br/>(TF-IDF + MultinomialNB)"]
+```
 
-### Backend
-- **Node.js** + **Express.js** + **TypeScript**
-- **MongoDB** with **Mongoose** ODM
-- **JWT authentication** with httpOnly cookies
-- **bcryptjs** for password hashing
-- **Groq AI** API for natural language expense extraction
-- **Python FastAPI** ML service for category prediction
-- **Twilio** WhatsApp API integration
-- **Helmet**, **CORS**, **Rate Limiting** for security
+## Key Features
 
-### ML Service
-- **Python FastAPI** with TF-IDF + MultinomialNB model
-- ~94% accuracy on 10,000 training samples across 12 categories
-- Batch prediction endpoint
+- **Authentication & Security**
+  - `httpOnly` JWT access (15m) + refresh (30d) cookies with **HS256 algorithm pinning**
+  - Server-side **SHA-256 hashed `RefreshToken` rotation** with **reuse detection** (replaying a revoked token invalidates all user sessions)
+  - Global session revocation via `tokenVersion` on password change
+  - **CSRF Origin/Sec-Fetch-Site validation** for cookie-authenticated mutations
+  - Helmet headers, strict CORS allowlist, per-route rate limiting (`auth`, `AI parse`, `WhatsApp send`), startup env validation, `express-validator` allowlists
+- **3-Tier Hybrid AI + ML Expense Parsing (English & Hinglish)**
+  - **Groq LLM** (`llama-3.1-8b-instant`, JSON mode, 10s timeout, `<expense_message>` prompt-injection delimiters)
+  - **FastAPI ML Classifier** (`TF-IDF + MultinomialNB`, 12 categories, confidence scores & top-3 alternatives, live `/ml-status` check)
+  - **Deterministic Fallback Parser** (word-boundary matching, rejects negative amounts, supports `INR`/`USD`/`EUR`/`GBP`/`AED` & Hinglish verbs/nouns)
+  - Unified across both **Web** and **WhatsApp**
+- **Expense Management, Budgets & Analytics**
+  - Minor-unit integer storage (`amountMinor`) with integer validation
+  - Full CRUD, search (`escapeRegex`), category/source/date filters, sorting (`newest`/`oldest`/`highest`/`lowest`), pagination
+  - Multi-currency-aware monthly budgets via **MongoDB `$sum` aggregation**, **uncapped utilization %**, **80% warning & exceeded alerts**
+  - Interactive Recharts trend, donut, and bar charts + Today's spend KPI + mixed-currency banner
+  - RFC 4180 CSV export with formula-injection neutralization (including leading whitespace)
+- **Twilio WhatsApp Integration**
+  - Constant-time **HMAC-SHA1 signature verification** (`crypto.timingSafeEqual`)
+  - **6-digit OTP phone verification** (hashed, 10-minute expiry) before activating webhook logging
+  - Sparse-unique `externalMessageId` (`MessageSid`) atomic idempotency handling (`E11000` safe)
+  - XML-escaped TwiML responses, `undo` and `category: <name>` reply commands
+  - Outbound `POST /api/v1/whatsapp/send` restricted to the authenticated user's own verified number
+- **Frontend UI/UX**
+  - Clean Unstop-inspired light & dark themes (`prefers-color-scheme` aware)
+  - Route-level code splitting (`React.lazy` + `Suspense`), `ErrorBoundary`, `404` page, `ConfirmDialog` (Escape/backdrop guarded while loading)
 
 ## Project Structure
 
-```
+```text
 Finova-AI/
-├── backend/           # Node.js + Express API
-├── frontend/          # React + Vite UI
-├── ml-service/        # Python FastAPI category prediction
-├── docs/             # Documentation
-└── scripts/          # Utility scripts
+├── backend/         # Express 4 (JS ESM) API, Mongoose models, Vitest unit tests
+├── frontend/        # React 18 + Vite + TypeScript + Tailwind CSS UI
+├── ml-service/      # Python FastAPI service, synthetic dataset generator, trainer, pytest
+├── .github/workflows/ci.yml
+├── docker-compose.yml
+├── render.yaml
+└── LICENSE
 ```
 
-## Getting Started
+## Quick Start (Local Development)
 
 ### Prerequisites
-
 - Node.js >= 18
-- Python >= 3.9
+- Python >= 3.11 (verified locally on **Python 3.14.3**)
 - MongoDB (local or Atlas)
-- Twilio account (for WhatsApp integration)
-- Groq API key (for AI expense parsing)
 
-### Installation
+### 1. ML Service (Port 8000)
 
-#### Backend
-
-```bash
-cd backend
-npm install
-# Or: npm ci
-```
-
-Set up environment variables:
-
-```bash
-cp .env.example .env
-```
-
-Edit `.env` with your configuration:
-
-```
-PORT=5000
-NODE_ENV=development
-JWT_ACCESS_SECRET=your_jwt_access_secret
-JWT_REFRESH_SECRET=your_jwt_refresh_secret
-MONGODB_URI=mongodb://localhost:27017/finova
-CLIENT_URL=http://localhost:5173
-CORS_ORIGIN=http://localhost:5173
-
-# Security
-BCRYPT_SALT_ROUNDS=12
-
-# ML Service
-ML_SERVICE_URL=http://localhost:8000
-API_URL=http://localhost:5000
-
-# Twilio (WhatsApp)
-TWILIO_ACCOUNT_SID=your_twilio_sid
-TWILIO_AUTH_TOKEN=your_twilio_auth_token
-TWILIO_WHATSAPP_NUMBER=whatsapp:+1234567890
-TWILIO_WEBHOOK_URL=http://localhost:5000/api/v1/whatsapp/webhook
-
-# Groq AI
-GROQ_API_KEY=your_groq_api_key
-```
-
-Start the backend:
-
-```bash
-npm run dev
-# or: npm start
-```
-
-#### Frontend
-
-```bash
-cd frontend
-npm install
-```
-
-Start the frontend:
-
-```bash
-npm run dev
-```
-
-The app will be available at `http://localhost:5173`
-
-#### ML Service
-
-```bash
+```powershell
 cd ml-service
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-dev.txt
+# Regenerate clean dataset, retrain model & run leakage + OOD evaluation
+py datasets/generate_training_data.py
+py training/train_model.py
+py training/evaluate_model.py
+py -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-Start the ML service:
+### 2. Backend API (Port 5000)
 
-```bash
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
-
-## API Endpoints
-
-### Authentication (`/api/v1/auth`)
-- `POST /register` - Register new user
-- `POST /login` - Login user
-- `POST /logout` - Logout user
-- `POST /refresh` - Refresh JWT access token
-
-### Expenses (`/api/v1/expenses`)
-- `GET /` - List expenses with pagination, filtering, search
-- `POST /` - Create new expense (with Groq AI parsing)
-- `GET /:id` - Get expense by ID
-- `PUT /:id` - Update expense
-- `DELETE /:id` - Delete expense
-- `POST /parse` - Parse natural language expense
-- `GET /analytics` - Expense analytics
-
-### Budgets (`/api/v1/budgets`)
-- `GET /` - List budgets
-- `POST /` - Create budget
-- `GET /:id` - Get budget by ID
-- `PUT /:id` - Update budget
-- `DELETE /:id` - Delete budget
-- `GET /status` - Budget status
-
-### Users (`/api/v1/users`)
-- `GET /profile` - Get user profile
-- `PUT /profile` - Update profile
-- `PUT /password` - Change password
-- `DELETE /account` - Delete account
-- `GET /whatsapp/config` - WhatsApp config status
-- `POST /whatsapp/link` - Link WhatsApp number
-
-### WhatsApp (`/api/v1/whatsapp`)
-- `POST /webhook` - Incoming message webhook (verifyTwilioSignature)
-- `POST /status` - Status callback
-- `POST /send` - Send WhatsApp message (auth required)
-- `GET /config` - WhatsApp configuration status
-
-## Security Features
-
-- **Helmet.js** - Security HTTP headers
-- **CORS** - Configured origins with credential support
-- **Rate Limiting** - 100 requests per 15 minutes per IP
-- **JWT Authentication** - Access (15m) + Refresh (30d) tokens
-- **bcrypt Password Hashing** - 12 salt rounds
-- **httpOnly Cookies** - JWT storage for XSS protection
-- **Twilio Signature Verification** - HMAC-SHA1 with constant-time comparison
-- **Input Validation** - Zod schemas
-- **SQL/NoSQL Injection Prevention** - Parameterized queries, schema validation
-
-## Dark/Light Theme
-
-The application supports automatic dark/light mode based on:
-- System preference (`prefers-color-scheme`)
-- User manual selection via Settings
-- LocalStorage persistence
-
-## Deployment
-
-### Production Checklist
-
-1. Set `NODE_ENV=production`
-2. Use strong JWT secrets
-3. Set up MongoDB Atlas or production MongoDB
-4. Configure Twilio production numbers and webhook URLs
-5. Set Groq API key with proper rate limits
-6. Enable Helmet, CORS, and rate limiting appropriately
-7. Set up HTTPS/SSL certificate
-8. Configure domain and DNS
-9. Set up process manager (PM2, Docker, etc.)
-10. Set up logging and monitoring
-
-### Docker Deployment
-
-See `docker-compose.yml` for full stack deployment.
-
-### CI/CD
-
-GitHub Actions workflows available in `.github/workflows/`.
-
-## Testing
-
-- **Vitest** - Unit tests for utilities and components
-- **Supertest** - Integration tests for API endpoints
-- **Playwright** - E2E tests for critical user flows
-
-Run tests:
-
-```bash
-# Backend
+```powershell
 cd backend
-npm test
-
-# Frontend
-cd frontend
-npm test
+npm install
+copy ..\.env.example .env   # Fill MONGODB_URI, JWT_ACCESS_SECRET, JWT_REFRESH_SECRET
+npm run dev
 ```
+
+### 3. Frontend (Port 5173)
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`.
+
+## API Overview (`/api/v1`)
+
+- **Auth:** `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `POST /auth/refresh`, `GET /auth/me`
+- **Users:** `GET /users/profile`, `PATCH /users/profile`, `PATCH /users/preferences`, `PATCH /users/password`, `GET /users/whatsapp/config`, `POST /users/whatsapp/link`, `POST /users/whatsapp/verify`, `DELETE /users/account`
+- **Expenses:** `GET /expenses` (`page`, `limit`, `category`, `source`, `sort`, `search`, `startDate`, `endDate`), `POST /expenses`, `GET /expenses/:id`, `PATCH /expenses/:id`, `DELETE /expenses/:id`, `POST /expenses/parse`, `GET /expenses/ml-status`, `GET /expenses/export`
+- **Budgets:** `GET /budgets`, `POST /budgets` (upsert), `GET /budgets/status`, `GET /budgets/:id`, `PATCH /budgets/:id`, `DELETE /budgets/:id`
+- **Analytics:** `GET /analytics`, `GET /analytics/budget-status`
+- **WhatsApp:** `POST /whatsapp/webhook` (Twilio HMAC), `POST /whatsapp/status` (Twilio HMAC), `POST /whatsapp/send` (own verified number only), `GET /whatsapp/config`
+- **Health:** `GET /health`, `GET /ready` (checks MongoDB `readyState`)
+
+## Running Tests & Checks
+
+```powershell
+# Backend unit tests (Vitest)
+cd backend && npm test
+
+# Frontend type-check, lint & production build
+cd frontend && npx tsc --noEmit && npm run lint && npm run build
+
+# ML service tests & OOD evaluation
+cd ml-service && py training/evaluate_model.py && py -m pytest tests/
+```
+
+## Deployment Files
+
+- **Frontend (Vercel):** `frontend/vercel.json` (SPA fallback rewrite)
+- **Backend & ML Service (Render):** `render.yaml` + hardened non-root `ml-service/Dockerfile`
+- **Local containers:** `docker-compose.yml`
+- **CI:** `.github/workflows/ci.yml`
+
+## Known Limitations & Attribution
+
+- The ML classifier is trained on a **synthetic, template-generated dataset** (`ml-service/datasets/generate_training_data.py`, 5,400 unique samples). High random-split accuracy (`1.00`) reflects **`90.28%` template-level overlap** and disjoint per-category merchants rather than real-world accuracy. Independent out-of-distribution evaluation (`ml-service/app/eval_report.json`, 120 hand-written samples) measured **`62.50%` overall accuracy** (`64.87%` Macro-F1): **English `77.08%`**, **Hinglish `75.00%`**, and **Hindi Devanagari `8.33%`** (all-OOV tokens tie-break uniformly to alphabetical `"bills"`). Do **not** deploy expecting Hindi Devanagari ML classification without adding Devanagari training data and character n-grams.
+- Live Twilio WhatsApp delivery requires a public HTTPS webhook URL (e.g., ngrok or deployed backend) and valid Twilio credentials.
+- No frontend E2E (Playwright) or backend MongoDB-memory integration tests are included yet.
+- Currency totals show a mixed-currency breakdown instead of performing live FX conversion.
 
 ## License
 
-MIT
+MIT — see [LICENSE](LICENSE).
