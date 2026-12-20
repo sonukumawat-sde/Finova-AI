@@ -8,72 +8,40 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Dark theme (default)
-        dark: {
-          bg: '#090E17',
-          bgElevated: '#0D1420',
-          card: '#111C2B',
-          cardHover: '#182536',
-          border: '#243244',
-          borderHover: '#2D3F57',
-          text: '#F8FAFC',
-          textMuted: '#94A3B8',
-          primary: '#10B981',
-          primaryHover: '#059669',
-          primaryLight: '#064E3B',
-          secondary: '#38BDF8',
-          secondaryHover: '#0EA5E9',
-        },
-        // Light theme
-        light: {
-          bg: '#F5F7FA',
-          bgElevated: '#FFFFFF',
-          card: '#FFFFFF',
-          cardHover: '#F1F5F9',
-          border: '#E2E8F0',
-          borderHover: '#CBD5E1',
-          text: '#0F172A',
-          textMuted: '#64748B',
-          primary: '#059669',
-          primaryHover: '#047857',
-          primaryLight: '#D1FAE5',
-          secondary: '#0EA5E9',
-          secondaryHover: '#0284C7',
-        },
-        // Semantic colors using CSS variables
-        background: 'var(--background)',
-        foreground: 'var(--foreground)',
+        // Proper hsl(var(--...)) mapping so all Tailwind semantic colors, borders & opacity modifiers work
+        background: 'hsl(var(--background) / <alpha-value>)',
+        foreground: 'hsl(var(--foreground) / <alpha-value>)',
         card: {
-          DEFAULT: 'var(--card)',
-          foreground: 'var(--card-foreground)',
+          DEFAULT: 'hsl(var(--card) / <alpha-value>)',
+          foreground: 'hsl(var(--card-foreground) / <alpha-value>)',
         },
         popover: {
-          DEFAULT: 'var(--popover)',
-          foreground: 'var(--popover-foreground)',
+          DEFAULT: 'hsl(var(--popover) / <alpha-value>)',
+          foreground: 'hsl(var(--popover-foreground) / <alpha-value>)',
         },
         primary: {
-          DEFAULT: 'var(--primary)',
-          foreground: 'var(--primary-foreground)',
+          DEFAULT: 'hsl(var(--primary) / <alpha-value>)',
+          foreground: 'hsl(var(--primary-foreground) / <alpha-value>)',
         },
         secondary: {
-          DEFAULT: 'var(--secondary)',
-          foreground: 'var(--secondary-foreground)',
+          DEFAULT: 'hsl(var(--secondary) / <alpha-value>)',
+          foreground: 'hsl(var(--secondary-foreground) / <alpha-value>)',
         },
         muted: {
-          DEFAULT: 'var(--muted)',
-          foreground: 'var(--muted-foreground)',
+          DEFAULT: 'hsl(var(--muted) / <alpha-value>)',
+          foreground: 'hsl(var(--muted-foreground) / <alpha-value>)',
         },
         accent: {
-          DEFAULT: 'var(--accent)',
-          foreground: 'var(--accent-foreground)',
+          DEFAULT: 'hsl(var(--accent) / <alpha-value>)',
+          foreground: 'hsl(var(--accent-foreground) / <alpha-value>)',
         },
         destructive: {
-          DEFAULT: 'var(--destructive)',
-          foreground: 'var(--destructive-foreground)',
+          DEFAULT: 'hsl(var(--destructive) / <alpha-value>)',
+          foreground: 'hsl(var(--destructive-foreground) / <alpha-value>)',
         },
-        border: 'var(--border)',
-        input: 'var(--input)',
-        ring: 'var(--ring)',
+        border: 'hsl(var(--border) / <alpha-value>)',
+        input: 'hsl(var(--input) / <alpha-value>)',
+        ring: 'hsl(var(--ring) / <alpha-value>)',
       },
       borderRadius: {
         lg: 'var(--radius)',
@@ -84,36 +52,7 @@ export default {
         sans: ['Inter', 'system-ui', 'sans-serif'],
         mono: ['JetBrains Mono', 'monospace'],
       },
-      boxShadow: {
-        'card': '0 2px 8px -2px rgba(0, 0, 0, 0.15)',
-        'card-hover': '0 8px 24px -4px rgba(0, 0, 0, 0.25)',
-        'elevated': '0 12px 40px -8px rgba(0, 0, 0, 0.3)',
-      },
-      animation: {
-        'fade-in': 'fadeIn 0.3s ease-out',
-        'slide-up': 'slideUp 0.3s ease-out',
-        'slide-down': 'slideDown 0.3s ease-out',
-        'scale-in': 'scaleIn 0.2s ease-out',
-      },
-      keyframes: {
-        fadeIn: {
-          '0%': { opacity: '0' },
-          '100%': { opacity: '1' },
-        },
-        slideUp: {
-          '0%': { opacity: '0', transform: 'translateY(10px)' },
-          '100%': { opacity: '1', transform: 'translateY(0)' },
-        },
-        slideDown: {
-          '0%': { opacity: '0', transform: 'translateY(-10px)' },
-          '100%': { opacity: '1', transform: 'translateY(0)' },
-        },
-        scaleIn: {
-          '0%': { opacity: '0', transform: 'scale(0.95)' },
-          '100%': { opacity: '1', transform: 'scale(1)' },
-        },
-      },
     },
   },
   plugins: [],
-}
+};

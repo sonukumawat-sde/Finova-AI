@@ -3,126 +3,182 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
-    --background: 220 27% 6%;
-    --foreground: 210 40% 98%;
-    --card: 220 27% 8%;
-    --card-foreground: 210 40% 98%;
-    --popover: 220 27% 8%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 158 64% 52%;
-    --primary-foreground: 220 27% 6%;
-    --secondary: 220 14% 18%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 220 14% 18%;
-    --muted-foreground: 215 20% 65%;
-    --accent: 200 98% 56%;
-    --accent-foreground: 220 27% 6%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 220 14% 18%;
-    --input: 220 14% 18%;
-    --ring: 158 64% 52%;
-    --radius: 0.5rem;
-  }
-
+  /* Real Unstop 2026 Clean Minimal Palette (extracted from user screenshots) */
+  :root,
   .light {
-    --background: 210 40% 98%;
-    --foreground: 222 47% 6%;
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 6%;
+    color-scheme: light;
+    --background: 214 58% 96%;         /* #EDF3FB calm outer frame */
+    --foreground: 220 39% 11%;         /* #111827 crisp charcoal */
+    --card: 0 0% 100%;                 /* #FFFFFF pure white panel/cards */
+    --card-foreground: 220 39% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 6%;
-    --primary: 158 64% 45%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222 47% 6%;
-    --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 47%;
-    --accent: 200 98% 48%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214 32% 91%;
-    --input: 214 32% 91%;
-    --ring: 158 64% 45%;
+    --popover-foreground: 220 39% 11%;
+    --primary: 212 91% 46%;            /* #0B70E0 Unstop electric blue CTAs */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 14% 96%;          /* #F3F4F6 calm active/tag surface */
+    --secondary-foreground: 220 39% 11%;
+    --muted: 220 14% 96%;              /* #F3F4F6 */
+    --muted-foreground: 220 9% 46%;    /* #6B7280 crisp neutral meta */
+    --accent: 212 100% 96%;            /* #EDF4FC soft sky-blue badge */
+    --accent-foreground: 213 64% 31%;  /* #1C4980 navy ink */
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 13% 91%;             /* #E5E7EB ultra-clean hairline */
+    --input: 220 13% 88%;
+    --ring: 212 91% 46%;
+    --radius: 1rem;
   }
-}
 
-@layer base {
+  /* Clean Minimal Dark Mode */
+  .dark {
+    color-scheme: dark;
+    --background: 222 30% 7%;
+    --foreground: 210 20% 96%;
+    --card: 222 26% 11%;
+    --card-foreground: 210 20% 96%;
+    --popover: 222 26% 12%;
+    --popover-foreground: 210 20% 96%;
+    --primary: 211 94% 58%;
+    --primary-foreground: 222 47% 8%;
+    --secondary: 220 20% 16%;
+    --secondary-foreground: 210 20% 96%;
+    --muted: 220 20% 16%;
+    --muted-foreground: 215 14% 64%;
+    --accent: 214 38% 19%;
+    --accent-foreground: 210 90% 82%;
+    --destructive: 0 72% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 18% 19%;
+    --input: 220 18% 22%;
+    --ring: 211 94% 58%;
+  }
+
   * {
     @apply border-border;
   }
+
+  html {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
   body {
     @apply bg-background text-foreground;
-    font-feature-settings: "rlig" 1, "calt" 1;
   }
 }
 
-@layer utilities {
-  .scrollbar-hide {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
-  }
-  .scrollbar-hide::-webkit-scrollbar {
-    display: none;
+@layer components {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 
-  .text-balance {
-    text-wrap: balance;
+  /* Unstop's signature "+ Post" subtle lavender-bordered button */
+  .unstop-post-btn {
+    background: hsl(var(--card));
+    border: 1.5px solid #D4CEFB;
+    color: #111827;
+    box-shadow: 0 2px 10px -2px rgba(124, 100, 245, 0.22);
+    transition: all 0.16s ease;
   }
+  .unstop-post-btn:hover {
+    border-color: #9E91F5;
+    box-shadow: 0 4px 14px -2px rgba(124, 100, 245, 0.32);
+  }
+  .dark .unstop-post-btn {
+    color: #F3F4F6;
+    border-color: rgba(158, 145, 245, 0.45);
+    box-shadow: 0 2px 12px -2px rgba(124, 100, 245, 0.28);
+  }
+
+  /* Unstop's signature pale periwinkle hero banner (Speak AI screenshot) */
+  .unstop-ai-banner {
+    background: linear-gradient(120deg, #F4F6FC 0%, #EBF0FB 55%, #E3EAF9 100%);
+    border: 1px solid #E2E8F5;
+  }
+  .dark .unstop-ai-banner {
+    background: linear-gradient(120deg, rgba(28, 73, 128, 0.24) 0%, rgba(11, 112, 224, 0.16) 100%);
+    border-color: rgba(96, 165, 250, 0.2);
+  }
+
+  /* Unstop's soft gray right rail ("Featured") */
+  .unstop-rail {
+    background: #F5F6F8;
+    border: 1px solid #ECEEF2;
+    border-radius: 16px;
+  }
+  .dark .unstop-rail {
+    background: hsl(220 22% 13%);
+    border-color: hsl(var(--border));
+  }
+
+  /* Clean white feed card */
+  .unstop-feed-card {
+    background: hsl(var(--card));
+    border: 1px solid hsl(var(--border));
+    border-radius: 16px;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  }
+  .unstop-feed-card:hover {
+    border-color: #CBD5E1;
+    box-shadow: 0 4px 16px -8px rgba(15, 23, 42, 0.1);
+  }
+  .dark .unstop-feed-card:hover {
+    border-color: hsl(215 20% 30%);
+  }
+
+  /* Calm sky-blue business/status pill */
+  .unstop-status-pill {
+    background: #EDF4FC;
+    border: 1px solid #C9DCF5;
+    color: #1C4980;
+  }
+  .dark .unstop-status-pill {
+    background: rgba(11, 112, 224, 0.16);
+    border-color: rgba(96, 165, 250, 0.3);
+    color: #93C5FD;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(107, 114, 128, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(107, 114, 128, 0.45);
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes slideUp {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes slideDown {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes scaleIn {
-  from {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .animate-fadeIn {
-  animation: fadeIn 0.2s ease-out;
+  animation: fadeIn 0.22s ease-out both;
 }
 
-.animate-slideUp {
-  animation: slideUp 0.3s ease-out;
+@media (prefers-reduced-motion: reduce) {
+  .animate-fadeIn { animation: none; }
 }
 
-.animate-slideDown {
-  animation: slideDown 0.3s ease-out;
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
-
-.animate-scaleIn {
-  animation: scaleIn 0.2s ease-out;
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
 }

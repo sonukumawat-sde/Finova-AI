@@ -1,172 +1,315 @@
-'use client';
-
-import { useEffect, useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useTheme } from '@/providers/ThemeProvider';
-import { formatCurrency, formatDate, getCategoryColor, cn } from '@/lib/utils';
-import { Card, Input, Button, Select, SelectTrigger, SelectContent, SelectValue } from '@/components/ui';
-import { useNavigate } from 'react-router-dom';
+import { Loader2, Trash2, AlertTriangle, ArrowUpRight, CheckCircle2 } from 'lucide-react';
+import { toast } from 'sonner';
+import AppLayout from '@/components/layout/AppLayout';
 import ExpenseService from '@/services/expense';
-import { Settings, ArrowLeft } from 'lucide-react';
+import { getErrorMessage } from '@/services/api';
+import { useAuth } from '@/providers/AuthProvider';
+import { formatCurrency, CATEGORIES } from '@/lib/utils';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, Button, Input } from '@/components/ui';
+
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
 
 export default function BudgetPage() {
-  const { theme } = useTheme();
-  const isDark = theme === 'dark';
+  const { user } = useAuth();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const currency = user?.currency || 'INR';
 
-  const [monthlyBudget, setMonthlyBudget] = useState<number>(500000); // ₹5L default
-  const [spentThisMonth, setSpentThisMonth] = useState<number>(250000);
-  const [categories, setCategories] = useState<Record<string, number>>({});
+  const now = new Date();
+  const [month, setMonth] = useState<number>(now.getMonth() + 1);
+  const [year, setYear] = useState<number>(now.getFullYear());
+  const [budgetInput, setBudgetInput] = useState<string>('');
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; label: string } | null>(null);
 
-  const [editBudget, setEditBudget] = useState<number>(500000);
-  const [showEditModal, setShowEditModal] = useState(false);
-
-  // Fetch expenses and calculate spent
-  const { data: expenses = [], isLoading } = useQuery({
-    queryKey: ['expenses'],
-    queryFn: async () => {
-      const res = await ExpenseService.getExpenses();
-      return res;
-    },
+  const { data: status, isLoading: loadingStatus, isError: statusError, refetch: refetchStatus } = useQuery({
+    queryKey: ['budget-status', month, year],
+    queryFn: () => ExpenseService.getBudgetStatus(month, year),
   });
 
-  // Calculate spent from expenses
+  const { data: allBudgets = [], isLoading: loadingList, isError: listError } = useQuery({
+    queryKey: ['budgets'],
+    queryFn: () => ExpenseService.getBudgets(),
+  });
+
+  const startDate = new Date(Date.UTC(year, month - 1, 1)).toISOString();
+  const endDate = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999)).toISOString();
+
+  const { data: analytics } = useQuery({
+    queryKey: ['analytics', 'budget-month', month, year],
+    queryFn: () => ExpenseService.getAnalytics({ startDate, endDate }),
+  });
+
   useEffect(() => {
-    if (expenses.length === 0) {
-      setSpentThisMonth(0);
+    setBudgetInput(status?.hasBudget ? String(status.amount) : '');
+  }, [status]);
+
+  const saveMutation = useMutation({
+    mutationFn: (amountMajor: number) =>
+      ExpenseService.saveBudget({
+        month,
+        year,
+        amountMinor: Math.round(amountMajor * 100),
+        currency: status?.hasBudget ? status.currency : currency,
+      }),
+    onSuccess: () => {
+      toast.success(`Budget saved for ${MONTH_NAMES[month - 1]} ${year}`);
+      queryClient.invalidateQueries({ queryKey: ['budget-status'] });
+      queryClient.invalidateQueries({ queryKey: ['budgets'] });
+    },
+    onError: (err) => toast.error(getErrorMessage(err, 'Failed to save budget')),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => ExpenseService.deleteBudget(id),
+    onSuccess: () => {
+      toast.success('Budget deleted');
+      queryClient.invalidateQueries({ queryKey: ['budget-status'] });
+      queryClient.invalidateQueries({ queryKey: ['budgets'] });
+    },
+    onError: (err) => toast.error(getErrorMessage(err, 'Failed to delete budget')),
+  });
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = parseFloat(budgetInput);
+    if (!Number.isFinite(val) || val < 0) {
+      toast.error('Please enter a valid non-negative budget amount');
       return;
     }
-
-    const now = new Date();
-    const currentMonth = now.getMonth();
-    const currentYear = now.getFullYear();
-
-    let totalSpent = 0;
-    const categoryTotals: Record<string, number> = {};
-
-    expenses.forEach((exp: any) => {
-      const expDate = new Date(exp.transactionDate);
-      if (expDate.getMonth() === currentMonth && expDate.getFullYear() === currentYear) {
-        totalSpent += exp.amountMinor;
-        const category = exp.category;
-        categoryTotals[category] = (categoryTotals[category] || 0) + exp.amountMinor;
-      }
-    });
-
-    setSpentThisMonth(totalSpent / 100);
-    setCategories(categoryTotals);
-  }, [expenses]);
-
-  const handleBudgetChange = (e: any) => {
-    setEditBudget(e.target.value);
+    saveMutation.mutate(val);
   };
 
-  const handleSaveBudget = async () => {
-    try {
-      await ExpenseService.updateBudget(editBudget * 100);
-      setMonthlyBudget(editBudget);
-      setShowEditModal(false);
-      queryClient.invalidateQueries({ queryKey: ['expenses'] });
-    } catch (err) {
-      alert('Failed to update budget');
-    }
-  };
-
-  const remaining = Math.max(0, monthlyBudget - spentThisMonth);
-  const utilization = monthlyBudget > 0 ? (spentThisMonth / monthlyBudget) * 100 : 0;
+  const spentMinor = status?.spentMinor || 0;
+  const amountMinor = status?.amountMinor || 0;
+  const remainingMinor = status?.remainingMinor || 0;
+  const utilization = status?.utilization || 0;
+  const alertLevel = status?.alertLevel || 'none';
+  const categories = analytics?.categoryBreakdown || [];
+  const getCategoryLabel = (cat: string) => CATEGORIES.find((c) => c.value === cat)?.label || cat;
 
   return (
-    <div className={cn('min-h-screen antialiased', isDark ? 'bg-gray-900' : 'bg-gray-50')}>
-      <nav className="border-b border-gray-700 dark:border-gray-700">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-sky-500 flex items-center justify-center">
-              <svg className="h-5 w-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16l-4-4 4-4m0 0l6 6-6 6M13 10l6 6-6 6" />
-              </svg>
-            </div>
-            <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">Finova AI</h2>
-          </div>
-          <button
-            onClick={() => navigate('/')}
-            className={cn('px-3 py-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors text-sm')}
-          >
-            Dashboard
-          </button>
+    <AppLayout
+      breadcrumb="Budgets"
+      title="Monthly Budgets"
+      subtitle="Set clear monthly spending limits and monitor live utilization."
+      actions={
+        <div className="flex items-center gap-2">
+          <select id="budget-month" name="month" aria-label="Select month" value={month} onChange={(e) => setMonth(Number(e.target.value))} className="h-9 rounded-full border border-border bg-card px-3.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#0B70E0]/30">
+            {MONTH_NAMES.map((name, idx) => <option key={name} value={idx + 1}>{name}</option>)}
+          </select>
+          <select id="budget-year" name="year" aria-label="Select year" value={year} onChange={(e) => setYear(Number(e.target.value))} className="h-9 rounded-full border border-border bg-card px-3.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#0B70E0]/30">
+            {[now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1].map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
         </div>
-      </nav>
+      }
+    >
+      {statusError || listError ? (
+        <div className="rounded-2xl border border-destructive/25 bg-destructive/10 p-6 text-center space-y-3">
+          <p className="font-semibold text-destructive">Failed to load budget data</p>
+          <Button size="sm" variant="outline" onClick={() => refetchStatus()}>Retry</Button>
+        </div>
+      ) : loadingStatus ? (
+        <div className="flex justify-center py-20">
+          <Loader2 className="h-7 w-7 animate-spin text-[#0B70E0]" />
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {/* Clean Unstop Screenshot 3: Pure-White 2-Column Card Grid */}
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            {/* Set Budget Card */}
+            <div className="unstop-feed-card p-6 flex flex-col justify-between space-y-5">
+              <div>
+                <h2 className="text-lg font-semibold text-foreground">{MONTH_NAMES[month - 1]} {year} Limit</h2>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Updates overwrite the existing budget for this month automatically.
+                </p>
+              </div>
 
-      <main className="max-w-7xl mx-auto p-6">
-        <div className="grid max-w-3xl mx-auto grid-cols-1 gap-6 md:grid-cols-2">
-          {/* Budget Card */}
-          <div className="rounded-xl bg-gradient-to-br from-gray-900 to-gray-800 dark:border-gray-700 p-8 shadow-sm">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-6">Monthly Budget</h3>
-
-            <Input
-              type="number"
-              placeholder="₹5,00,000"
-              value={editBudget}
-              onChange={handleBudgetChange}
-              className={cn(
-                'w-full bg-gray-800 dark:bg-gray-700 border border-gray-600 rounded-lg px-4 py-3 text-lg text-gray-200 dark:text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary transition-colors',
-                isDark && 'dark:border-gray-600 dark:text-gray-100',
-              )}
-            />
-
-            <div className="mt-6 flex items-center justify-between">
-              <span className="text-gray-500 dark:text-gray-400 text-sm">₹{monthlyBudget.toLocaleString()}</span>
-              <Button
-                onClick={() => setShowEditModal(true)}
-                className={cn('px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors text-sm')}
-              >
-                Edit Budget
-              </Button>
-            </div>
-
-            {/* Progress Bar */}
-            <div className="mt-6 h-8 rounded-full bg-gray-800 dark:bg-gray-700 overflow-hidden">
-              <div
-                className={cn(
-                  'h-full rounded-tl-md rounded-tr-md bg-gradient-to-r',
-                  utilization > 80 ? 'from-red-500' : utilization > 50 ? 'from-yellow-500' : 'from-green-500',
-                  utilization > 80 ? 'to-red-600' : utilization > 50 ? 'to-yellow-600' : 'to-green-600',
-                  isDark && 'dark:opacity-90',
-                  isDark && 'dark:scale-100',
-                )}
-                style={{ width: `${utilization}%` }}
-              />
-            </div>
-
-            <div className="mt-4 flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
-              <span>Spent: ₹{spentThisMonth.toLocaleString()}</span>
-              <span>Remaining: ₹{remaining.toLocaleString()}</span>
-            </div>
-          </div>
-
-          {/* Category Breakdown Chart placeholder */}
-          <div className="rounded-xl bg-gradient-to-br from-gray-900 to-gray-800 dark:border-gray-700 p-8 shadow-sm">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-6">Category Breakdown</h3>
-            <div className="space-y-3 max-h-80 overflow-y-auto">
-              {Object.entries(categories).slice(0, 5).map(([category, amount]) => {
-                const percentage = monthlyBudget > 0 ? (amount / monthlyBudget) * 100 : 0;
-                const colorClass = getCategoryColor(category);
-                return (
-                  <div key={category} className="flex items-center justify-between">
-                    <span className="text-gray-400 dark:text-gray-500">{category}</span>
-                    <span className="font-medium">{amount.toLocaleString()}</span>
-                  </div>
-                );
-              })}
-              {Object.keys(categories).length > 5 && (
-                <div>
-                  <span className="text-gray-400 dark:text-gray-500 text-sm">+{(Object.keys(categories).length - 5)} more categories</span>
+              <form onSubmit={handleSave} className="space-y-4">
+                <div className="rounded-xl bg-[#F9FAFB] dark:bg-secondary/50 border border-border p-4 space-y-2">
+                  <label htmlFor="budgetAmount" className="text-xs font-medium text-muted-foreground">
+                    Monthly Target ({status?.hasBudget ? status.currency : currency})
+                  </label>
+                  <Input
+                    id="budgetAmount"
+                    name="budgetAmount"
+                    type="number"
+                    min="0"
+                    step="1"
+                    placeholder="e.g. 25000"
+                    className="h-11 rounded-xl bg-card font-semibold text-lg tabular-nums"
+                    value={budgetInput}
+                    onChange={(e) => setBudgetInput(e.target.value)}
+                    required
+                  />
                 </div>
-              )}
+
+                <div className="flex items-center justify-between pt-1">
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    Current spend: <strong className="text-foreground">{formatCurrency(spentMinor, status?.currency || currency)}</strong>
+                  </span>
+                  <Button type="submit" disabled={saveMutation.isPending} className="gap-1.5 px-5">
+                    {saveMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                    Save <ArrowUpRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </form>
+            </div>
+
+            {/* Live Status Card */}
+            <div className="unstop-feed-card p-6 flex flex-col justify-between space-y-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold text-foreground">Live Utilization</h2>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    {status?.hasBudget
+                      ? `${formatCurrency(spentMinor, status.currency)} spent of ${formatCurrency(amountMinor, status.currency)}`
+                      : 'No limit configured for this month yet.'}
+                  </p>
+                </div>
+                {status?.hasBudget && (
+                  <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${
+                    alertLevel === 'exceeded'
+                      ? 'bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400'
+                      : alertLevel === 'warning'
+                        ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'
+                        : 'bg-[#EDF4FC] text-[#0B70E0] dark:bg-[#0B70E0]/15'
+                  }`}>
+                    {alertLevel === 'exceeded' || alertLevel === 'warning' ? <AlertTriangle className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                    {alertLevel === 'exceeded' ? 'Exceeded' : alertLevel === 'warning' ? '80% Warning' : 'On Track'}
+                  </span>
+                )}
+              </div>
+
+              <div className="rounded-xl bg-[#F9FAFB] dark:bg-secondary/50 border border-border p-4 space-y-3">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-3xl font-bold tabular-nums">
+                    {status?.hasBudget ? `${utilization.toFixed(1)}%` : '—'}
+                  </span>
+                  <span className={`text-sm font-semibold tabular-nums ${remainingMinor < 0 ? 'text-destructive' : 'text-foreground'}`}>
+                    {status?.hasBudget ? `${formatCurrency(Math.abs(remainingMinor), status.currency)} ${remainingMinor < 0 ? 'over' : 'left'}` : ''}
+                  </span>
+                </div>
+                <div className="h-2 rounded-full bg-border overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      alertLevel === 'exceeded' ? 'bg-destructive' : alertLevel === 'warning' ? 'bg-amber-500' : 'bg-[#0B70E0]'
+                    }`}
+                    style={{ width: `${Math.min(100, utilization)}%` }}
+                  />
+                </div>
+                {status?.hasBudget && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 text-center">
+                    <div className="rounded-lg bg-card border border-border/70 py-2 px-1">
+                      <p className="text-[10px] text-muted-foreground">Budget</p>
+                      <p className="text-xs font-bold tabular-nums mt-0.5">{formatCurrency(amountMinor, status.currency)}</p>
+                    </div>
+                    <div className="rounded-lg bg-card border border-border/70 py-2 px-1">
+                      <p className="text-[10px] text-muted-foreground">Spent</p>
+                      <p className="text-xs font-bold tabular-nums mt-0.5">{formatCurrency(spentMinor, status.currency)}</p>
+                    </div>
+                    <div className="rounded-lg bg-card border border-border/70 py-2 px-1">
+                      <p className="text-[10px] text-muted-foreground">Remaining</p>
+                      <p className={`text-xs font-bold tabular-nums mt-0.5 ${remainingMinor < 0 ? 'text-destructive' : 'text-foreground'}`}>{formatCurrency(remainingMinor, status.currency)}</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <p className="text-xs text-muted-foreground">
+                Aggregated live from all web &amp; WhatsApp expenses inside {MONTH_NAMES[month - 1]} {year}.
+              </p>
             </div>
           </div>
+
+          {/* Breakdown + Saved Budgets */}
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Category Breakdown</CardTitle>
+                <CardDescription>{MONTH_NAMES[month - 1]} {year}</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {categories.length === 0 ? (
+                  <p className="text-sm text-muted-foreground py-8 text-center">No expenses this month.</p>
+                ) : (
+                  <div className="space-y-3.5">
+                    {categories.map((item) => {
+                      const catTotal = analytics?.totalAmountMinor || spentMinor;
+                      const pct = catTotal > 0 ? Math.min(100, (item.amountMinor / catTotal) * 100) : 0;
+                      return (
+                        <div key={item.category} className="space-y-1.5">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-medium capitalize">{getCategoryLabel(item.category)}</span>
+                            <span className="tabular-nums text-muted-foreground">
+                              <strong className="text-foreground">{formatCurrency(item.amountMinor, analytics?.currency || currency)}</strong> ({pct.toFixed(0)}%)
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
+                            <div className="h-full rounded-full bg-[#0B70E0]" style={{ width: `${pct}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Saved Monthly Budgets</CardTitle>
+                <CardDescription>Manage historical targets</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {loadingList ? (
+                  <Loader2 className="h-5 w-5 animate-spin text-[#0B70E0]" />
+                ) : allBudgets.length === 0 ? (
+                  <p className="text-sm text-muted-foreground py-8 text-center">No saved budgets yet.</p>
+                ) : (
+                  <div className="divide-y divide-border/70">
+                    {allBudgets.map((b) => (
+                      <div key={b._id} className="py-3 flex items-center justify-between">
+                        <div>
+                          <p className="text-sm font-semibold">{MONTH_NAMES[b.month - 1]} {b.year}</p>
+                          <p className="text-xs text-muted-foreground tabular-nums">{formatCurrency(b.amountMinor, b.currency)}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget({ id: b._id, label: `${MONTH_NAMES[b.month - 1]} ${b.year}` })}
+                          className="h-8 w-8 rounded-full border border-border flex items-center justify-center text-muted-foreground hover:text-destructive hover:border-destructive/40 transition-colors"
+                          aria-label="Delete budget"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
         </div>
-      </main>
-    </div>
+      )}
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete Monthly Budget"
+        description={`Delete the budget for ${deleteTarget?.label || ''}? Your expenses will not be affected.`}
+        confirmLabel="Delete"
+        destructive
+        loading={deleteMutation.isPending}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) {
+            deleteMutation.mutate(deleteTarget.id, { onSettled: () => setDeleteTarget(null) });
+          }
+        }}
+      />
+    </AppLayout>
   );
 }

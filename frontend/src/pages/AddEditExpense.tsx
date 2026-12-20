@@ -1,226 +1,251 @@
-'use client';
-
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useForm } from 'react-hook-form';
-import { ExpenseService } from '@/services/expense';
-import { yupResolver } from '@hookform/resolvers/yup';
-import * as yup from 'yup';
+import { useForm, Controller } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
+import AppLayout from '@/components/layout/AppLayout';
+import ExpenseService from '@/services/expense';
+import { getErrorMessage } from '@/services/api';
+import { useAuth } from '@/providers/AuthProvider';
+import { CATEGORIES, cn, toLocalDateString } from '@/lib/utils';
+import { Button, Card, CardContent, CardHeader, CardTitle, CardDescription, Input, Textarea } from '@/components/ui';
 
-import { useTheme } from '@/providers/ThemeProvider';
-import { cn, formatDate } from '@/lib/utils';
-import { Button, Input, Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui';
-import { Calendar } from 'lucide-react';
-
-const expenseSchema = yup.object({
-  description: yup.string().required('Description is required').min(2, 'Minimum 2 characters'),
-  amount: yup.number().required('Amount is required').min(0.01, 'Amount must be greater than 0'),
-  category: yup.string().required('Category is required'),
-  date: yup.date().required('Date is required'),
-  note: yup.string(),
+const expenseSchema = z.object({
+  note: z.string().trim().min(1, 'Description / note is required').max(200, 'Max 200 characters'),
+  amount: z.coerce.number().positive('Amount must be greater than 0'),
+  currency: z.enum(['INR', 'USD', 'EUR', 'GBP', 'AED']),
+  category: z.string().min(1, 'Category is required'),
+  date: z.string().min(1, 'Date is required'),
 });
 
-interface ExpenseFormValues {
-  description: string;
-  amount: number;
-  category: string;
-  date: Date;
-  note?: string;
-}
+type FormValues = z.infer<typeof expenseSchema>;
+
+const QUICK_AMOUNTS = [100, 250, 500, 1000, 2500];
 
 export default function AddEditExpense() {
-  const { theme } = useTheme();
-  const isDark = theme === 'dark';
   const { id } = useParams();
+  const isEditing = Boolean(id);
   const navigate = useNavigate();
-  const { register, handleSubmit, setValue, formState: { errors, isSubmitting } } = useForm<ExpenseFormValues>({
-    resolver: yupResolver(expenseSchema),
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+
+  const [loadingExpense, setLoadingExpense] = useState(isEditing);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const {
+    register,
+    handleSubmit,
+    control,
+    reset,
+    setValue,
+    formState: { errors, isSubmitting },
+  } = useForm<FormValues>({
+    resolver: zodResolver(expenseSchema),
     defaultValues: {
-      description: '',
-      amount: 0,
-      category: 'Food & Dining',
-      date: new Date(),
+      note: '',
+      amount: undefined as unknown as number,
+      currency: user?.currency || 'INR',
+      category: 'food',
+      date: toLocalDateString(),
     },
   });
 
-  const [categories] = useState([
-    'Food & Dining',
-    'Transport',
-    'Shopping',
-    'Entertainment',
-    'Bills & Utilities',
-    'Healthcare',
-    'Education',
-    'Travel',
-    'Other',
-  ]);
-
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
-  const [isEditing, setIsEditing] = useState(false);
-
   useEffect(() => {
-    if (id) {
-      setIsEditing(true);
-      ExpenseService.getExpense(id).then((exp) => {
-        if (exp) {
-          setValue('description', exp.description);
-          setValue('amount', exp.amountMinor / 100);
-          setValue('category', exp.category);
-          setValue('date', new Date(exp.transactionDate));
-          setSelectedDate(new Date(exp.transactionDate));
-        }
+    if (!id) return;
+    let cancelled = false;
+    setLoadingExpense(true);
+    setLoadFailed(false);
+    ExpenseService.getExpense(id)
+      .then((exp) => {
+        if (cancelled) return;
+        reset({
+          note: exp.note || '',
+          amount: exp.amountMinor / 100,
+          currency: (exp.currency as FormValues['currency']) || 'INR',
+          category: exp.category,
+          date: toLocalDateString(new Date(exp.transactionDate)),
+        });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setLoadFailed(true);
+        setFormError(getErrorMessage(err, 'Failed to load expense'));
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingExpense(false);
       });
-    } else {
-      setValue('description', '');
-      setValue('amount', 0);
-      setValue('category', 'Food & Dining');
-      setValue('date', new Date());
-    }
-  }, [id, setValue]);
+    return () => {
+      cancelled = true;
+    };
+  }, [id, reset]);
 
-  const onSubmit = async (data: ExpenseFormValues) => {
+  const onSubmit = async (values: FormValues) => {
+    if (loadFailed) return;
+    setFormError(null);
     try {
       if (isEditing && id) {
-        await ExpenseService.updateExpense({
-          id,
-          description: data.description,
-          amountMinor: Math.round(data.amount * 100),
-          category: data.category,
-          transactionDate: data.date.toISOString(),
-          note: data.note,
-        });
+        await ExpenseService.updateExpense(id, values);
+        toast.success('Expense updated');
       } else {
         await ExpenseService.createExpense({
-          description: data.description,
-          amountMinor: Math.round(data.amount * 100),
-          category: data.category,
-          transactionDate: data.date.toISOString(),
-          note: data.note,
+          note: values.note || '',
+          amount: Number(values.amount),
+          currency: values.currency || user?.currency || 'INR',
+          category: values.category || 'other',
+          date: values.date || toLocalDateString(),
         });
+        toast.success('Expense added');
       }
+      queryClient.invalidateQueries({ queryKey: ['expenses'] });
+      queryClient.invalidateQueries({ queryKey: ['analytics'] });
+      queryClient.invalidateQueries({ queryKey: ['budget-status'] });
       navigate('/transactions');
     } catch (err) {
-      alert('Failed to save expense');
+      setFormError(getErrorMessage(err, 'Failed to save expense'));
     }
   };
 
   return (
-    <div className={cn('min-h-screen antialiased', isDark ? 'bg-gray-900' : 'bg-gray-50')}>
-      <header className="border-b border-gray-700 dark:border-gray-700">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-sky-500 flex items-center justify-center">
-              <svg className="h-5 w-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16l-4-4 4-4m0 0l6 6-6 6M13 10l6 6-6 6" />
-              </svg>
-            </div>
-            <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">Finova AI</h2>
-          </div>
-          <button
-            onClick={() => navigate('/transactions')}
-            className={cn('px-3 py-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors text-sm')}
-          >
-            Back to Transactions
-          </button>
-        </div>
-      </header>
-
-      <main className="max-w-2xl mx-auto p-6">
-        <div className="rounded-xl bg-gradient-to-br from-gray-900 to-gray-800 dark:border-gray-700 p-6 shadow-sm">
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-6">
-            {isEditing ? 'Edit Expense' : 'Add Expense'}
-          </h2>
-
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-            <div>
-              <label className="block text-sm font-medium text-gray-300 dark:text-gray-400 mb-1">
-                Description
-              </label>
-              <Input
-                {...register('description')}
-                placeholder="Enter expense description"
-                className={cn('w-full bg-gray-800 dark:bg-gray-700 border border-gray-600 rounded-lg px-4 py-3 text-sm text-gray-200 dark:text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary transition-colors', isDark && 'dark:border-gray-600 dark:text-gray-100')}
-                required
-              />
-              {errors.description && (
-                <p className="mt-1 text-sm text-red-500 dark:text-red-400">{errors.description.message}</p>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-300 dark:text-gray-400 mb-1">
-                Amount (₹)
-              </label>
-              <Input
-                type="number"
-                {...register('amount', { valueAsNumber: true })}
-                placeholder="0.00"
-                className={cn('w-full bg-gray-800 dark:bg-gray-700 border border-gray-600 rounded-lg px-4 py-3 text-sm text-gray-200 dark:text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary transition-colors', isDark && 'dark:border-gray-600 dark:text-gray-100')}
-                required
-              />
-              {errors.amount && (
-                <p className="mt-1 text-sm text-red-500 dark:text-red-400">{errors.amount.message}</p>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-300 dark:text-gray-400 mb-1">
-                Category
-              </label>
-              <Select onValueChange={(val: string) => setValue('category', val)}>
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select category" className="pl-3 pr-8 text-sm placeholder-gray-500" />
-                </SelectTrigger>
-                <SelectContent>
-                  {categories.map((category) => (
-                    <SelectItem key={category} value={category} className="py-2 px-3 text-sm focus:bg-gray-900 focus:text-gray-100">
-                      {category}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {errors.category && (
-                <p className="mt-1 text-sm text-red-500 dark:text-red-400">{errors.category.message}</p>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-300 dark:text-gray-400 mb-1">
-                Date
-              </label>
-              <div className="relative">
-                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                <Input
-                  readOnly
-                  value={formatDate(selectedDate, { month: 'short', day: 'numeric' })}
-                  onFocus={() => {
-                    // Date picker would open here
-                  }}
-                  className={cn('pl-10 ps-3 text-sm placeholder-gray-500', isDark && 'dark:text-gray-100 dark:placeholder-gray-500')}
-                />
+    <AppLayout
+      breadcrumb={isEditing ? 'Edit Expense' : 'New Expense'}
+      title={isEditing ? 'Edit Expense' : 'Add Expense'}
+      subtitle="Enter amount, choose a category, and save to your ledger."
+      actions={
+        <Button variant="outline" size="sm" onClick={() => navigate('/transactions')} className="gap-1.5">
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back
+        </Button>
+      }
+    >
+      <div className="max-w-2xl">
+        <Card>
+          <CardHeader>
+            <CardTitle>{isEditing ? 'Edit transaction' : 'Transaction details'}</CardTitle>
+            <CardDescription>All amounts are stored cleanly in minor units</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {loadingExpense ? (
+              <div className="py-12 flex justify-center">
+                <Loader2 className="h-7 w-7 animate-spin text-[#0B70E0]" />
               </div>
-            </div>
+            ) : (
+              <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+                {formError && (
+                  <div className="rounded-xl bg-destructive/10 border border-destructive/25 px-4 py-2.5 text-sm text-destructive">
+                    {formError}
+                  </div>
+                )}
 
-            <div>
-              <label className="block text-sm font-medium text-gray-300 dark:text-gray-400 mb-1">
-                Note (optional)
-              </label>
-              <Input
-                placeholder="Add a note about this expense..."
-                className={cn('w-full bg-gray-800 dark:bg-gray-700 border border-gray-600 rounded-lg px-4 py-3 text-sm text-gray-200 dark:text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary transition-colors', isDark && 'dark:border-gray-600 dark:text-gray-100')}
-              />
-            </div>
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="sm:col-span-2 space-y-1.5">
+                      <label htmlFor="amount" className="text-xs font-medium text-muted-foreground">Amount</label>
+                      <Input
+                        id="amount"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        placeholder="0.00"
+                        className="h-11 text-lg font-semibold tabular-nums rounded-xl"
+                        error={Boolean(errors.amount)}
+                        {...register('amount')}
+                      />
+                      {errors.amount && <p className="text-xs text-destructive">{errors.amount.message}</p>}
+                    </div>
 
-            <Button
-              type="submit"
-              className={cn('w-full px-6 py-3 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50', isSubmitting && 'opacity-80')}
-              disabled={isSubmitting}
-            >
-              {isEditing ? 'Update Expense' : 'Add Expense'}
-            </Button>
-          </form>
-        </div>
-      </main>
-    </div>
+                    <div className="space-y-1.5">
+                      <label htmlFor="currency" className="text-xs font-medium text-muted-foreground">Currency</label>
+                      <select
+                        id="currency"
+                        {...register('currency')}
+                        className="flex h-11 w-full rounded-xl border border-input bg-card px-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#0B70E0]/30"
+                      >
+                        <option value="INR">INR (₹)</option>
+                        <option value="USD">USD ($)</option>
+                        <option value="EUR">EUR (€)</option>
+                        <option value="GBP">GBP (£)</option>
+                        <option value="AED">AED</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {!isEditing && (
+                    <div className="flex flex-wrap gap-2">
+                      {QUICK_AMOUNTS.map((amt) => (
+                        <button
+                          key={amt}
+                          type="button"
+                          onClick={() => setValue('amount', amt, { shouldValidate: true })}
+                          className="text-xs font-medium px-3 py-1 rounded-full border border-border bg-secondary/60 hover:bg-[#F0F7FF] hover:border-[#0B70E0]/40 tabular-nums transition-colors"
+                        >
+                          +{amt}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <fieldset className="space-y-2">
+                  <legend className="text-xs font-medium text-muted-foreground">Category</legend>
+                  <Controller
+                    name="category"
+                    control={control}
+                    render={({ field }) => (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                        {CATEGORIES.map((cat) => {
+                          const active = field.value === cat.value;
+                          return (
+                            <button
+                              key={cat.value}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => field.onChange(cat.value)}
+                              className={cn(
+                                'flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium transition-all',
+                                active
+                                  ? 'border-[#0B70E0] bg-[#F0F7FF] text-[#111827] dark:bg-[#0B70E0]/15 dark:text-white'
+                                  : 'border-border bg-card text-muted-foreground hover:bg-secondary'
+                              )}
+                            >
+                              {cat.icon}
+                              <span className="truncate">{cat.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  />
+                  {errors.category && <p className="text-xs text-destructive">{errors.category.message}</p>}
+                </fieldset>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="date" className="text-xs font-medium text-muted-foreground">Date</label>
+                  <Input id="date" type="date" className="h-11 rounded-xl" error={Boolean(errors.date)} {...register('date')} />
+                  {errors.date && <p className="text-xs text-destructive">{errors.date.message}</p>}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="note" className="text-xs font-medium text-muted-foreground">Description / Note</label>
+                  <Textarea id="note" rows={3} className="rounded-xl resize-none" placeholder="e.g. Team lunch" {...register('note')} />
+                  {errors.note && <p className="text-xs text-destructive">{errors.note.message}</p>}
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
+                  <Button type="button" variant="outline" onClick={() => navigate('/transactions')}>Cancel</Button>
+                  <Button type="submit" disabled={isSubmitting || loadFailed} className="px-6">
+                    {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                    {isEditing ? 'Update Expense' : 'Save Expense'}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </AppLayout>
   );
 }
