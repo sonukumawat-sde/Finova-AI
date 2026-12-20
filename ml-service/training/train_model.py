@@ -1,158 +1,134 @@
 #!/usr/bin/env python3
 """
-Train Naive Bayes classifier for expense category prediction.
-Uses TF-IDF vectorization + MultinomialNB for text classification.
+Train TF-IDF + MultinomialNB expense category classifier.
+Uses paths relative to this file, removes conflicting duplicate descriptions,
+keeps CV strictly on the training split (no test-set leakage), and saves full metrics.
 """
 
-import pandas as pd
-import numpy as np
-import joblib
+import json
+from datetime import datetime, timezone
 from pathlib import Path
+import joblib
+import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics import classification_report, confusion_matrix, f1_score
+from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import Pipeline
-from sklearn.model_selection import train_test_split, cross_val_score
-from sklearn.metrics import classification_report, confusion_matrix
-import json
 
-# Paths
-DATA_PATH = Path("../datasets/training_data.csv")
-MODEL_PATH = Path("../app/model.joblib")
-VECTORIZER_PATH = Path("../app/vectorizer.joblib")
-METADATA_PATH = Path("../app/metadata.json")
+SCRIPT_DIR = Path(__file__).resolve().parent
+DATA_PATH = SCRIPT_DIR.parent / "datasets" / "training_data.csv"
+APP_DIR = SCRIPT_DIR.parent / "app"
+MODEL_PATH = APP_DIR / "model.joblib"
+METADATA_PATH = APP_DIR / "metadata.json"
 
 CATEGORIES = [
     "food", "groceries", "transport", "shopping", "entertainment",
-    "health", "education", "rent", "bills", "utilities", "travel", "other"
+    "health", "education", "rent", "bills", "utilities", "travel", "other",
 ]
 
-def load_data():
-    """Load and preprocess training data."""
-    df = pd.read_csv(DATA_PATH)
-    print(f"Loaded {len(df)} samples")
-    print(f"Categories: {df['category'].nunique()}")
 
-    # Clean text
-    df['description'] = df['description'].str.lower().str.strip()
+def load_data() -> pd.DataFrame:
+    df = pd.read_csv(DATA_PATH).dropna(subset=["description", "category"])
+    raw_count = len(df)
+    df["description"] = df["description"].astype(str).str.lower().str.strip()
+    df["category"] = df["category"].astype(str).str.lower().str.strip()
+    df = df[df["description"].str.len() > 0]
+    df = df[df["category"].isin(CATEGORIES)]
 
-    # Remove duplicates
-    df = df.drop_duplicates(subset=['description'])
+    # Drop descriptions that carry conflicting labels across categories
+    label_counts = df.groupby("description")["category"].nunique()
+    conflicting = set(label_counts[label_counts > 1].index)
+    if conflicting:
+        df = df[~df["description"].isin(conflicting)]
 
-    # Ensure all categories present
-    for cat in CATEGORIES:
-        if cat not in df['category'].values:
-            print(f"Warning: Category '{cat}' not in training data")
-
+    df = df.drop_duplicates(subset=["description"]).reset_index(drop=True)
+    print(f"Loaded {raw_count} rows -> {len(df)} clean unique rows (dropped {len(conflicting)} conflicting)")
     return df
 
-def train_model(df):
-    """Train the TF-IDF + Naive Bayes pipeline."""
-    X = df['description']
-    y = df['category']
 
-    # Split
+def build_pipeline() -> Pipeline:
+    return Pipeline([
+        (
+            "tfidf",
+            TfidfVectorizer(
+                max_features=5000,
+                ngram_range=(1, 2),
+                stop_words="english",
+                min_df=2,
+                max_df=0.95,
+            ),
+        ),
+        ("clf", MultinomialNB(alpha=0.5)),
+    ])
+
+
+def main():
+    df = load_data()
+    X = df["description"]
+    y = df["category"]
+
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=0.2, random_state=42, stratify=y
     )
 
-    # Create pipeline
-    pipeline = Pipeline([
-        ('tfidf', TfidfVectorizer(
-            max_features=5000,
-            ngram_range=(1, 2),
-            stop_words='english',
-            min_df=2,
-            max_df=0.95
-        )),
-        ('clf', MultinomialNB(alpha=1.0))
-    ])
+    # Run CV strictly on the training split (zero X_test leakage)
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    cv_scores = cross_val_score(build_pipeline(), X_train, y_train, cv=cv, scoring="f1_weighted")
+    print(f"Train 5-fold CV F1 (weighted): {cv_scores.mean():.4f} (+/- {cv_scores.std() * 2:.4f})")
 
-    print("Training model...")
+    pipeline = build_pipeline()
     pipeline.fit(X_train, y_train)
 
-    # Evaluate
-    print("\nEvaluating on test set...")
     y_pred = pipeline.predict(X_test)
+    report_dict = classification_report(
+        y_test, y_pred, labels=CATEGORIES, output_dict=True, zero_division=0
+    )
+    print("\nHeld-out Test Report:")
     print(classification_report(y_test, y_pred, labels=CATEGORIES, zero_division=0))
 
-    # Cross-validation
-    print("\nCross-validation scores:")
-    cv_scores = cross_val_score(pipeline, X, y, cv=5, scoring='f1_weighted')
-    print(f"CV F1 (weighted): {cv_scores.mean():.4f} (+/- {cv_scores.std() * 2:.4f})")
+    cm = confusion_matrix(y_test, y_pred, labels=CATEGORIES)
+    test_accuracy = float((y_pred == y_test).mean())
+    macro_f1 = float(f1_score(y_test, y_pred, average="macro", zero_division=0))
+    weighted_f1 = float(f1_score(y_test, y_pred, average="weighted", zero_division=0))
 
-    # Per-class CV
-    for cat in CATEGORIES:
-        cv_cat = cross_val_score(pipeline, X, y == cat, cv=5, scoring='f1')
-        print(f"  {cat}: {cv_cat.mean():.4f}")
-
-    return pipeline, X_test, y_test
-
-def save_model(pipeline, X_test, y_test):
-    """Save model, vectorizer, and metadata."""
-    MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
-
-    # Save full pipeline
+    APP_DIR.mkdir(parents=True, exist_ok=True)
     joblib.dump(pipeline, MODEL_PATH)
-    print(f"\nModel saved to {MODEL_PATH}")
 
-    # Save metadata
     metadata = {
         "model_type": "TF-IDF + MultinomialNB",
+        "trained_at": datetime.now(timezone.utc).isoformat(),
         "categories": CATEGORIES,
+        "dataset_total_unique": int(len(df)),
+        "training_samples": int(len(X_train)),
+        "test_samples": int(len(X_test)),
+        "vocab_size": int(len(pipeline.named_steps["tfidf"].vocabulary_)),
         "vectorizer_params": {
             "max_features": 5000,
             "ngram_range": [1, 2],
             "stop_words": "english",
             "min_df": 2,
-            "max_df": 0.95
+            "max_df": 0.95,
         },
-        "classifier_params": {"alpha": 1.0},
-        "training_samples": len(pipeline.named_steps['tfidf'].vocabulary_),
-        "test_accuracy": float((pipeline.predict(X_test) == y_test).mean())
+        "classifier_params": {"alpha": 0.5},
+        "test_accuracy": test_accuracy,
+        "macro_f1": macro_f1,
+        "weighted_f1": weighted_f1,
+        "cv_f1_weighted_mean": float(cv_scores.mean()),
+        "cv_f1_weighted_std": float(cv_scores.std()),
+        "per_class_f1": {
+            cat: float(report_dict.get(cat, {}).get("f1-score", 0.0)) for cat in CATEGORIES
+        },
+        "confusion_matrix": cm.tolist(),
     }
 
-    with open(METADATA_PATH, 'w') as f:
+    with open(METADATA_PATH, "w", encoding="utf-8") as f:
         json.dump(metadata, f, indent=2)
-    print(f"Metadata saved to {METADATA_PATH}")
 
-def main():
-    print("=" * 50)
-    print("Expense Category Classifier Training")
-    print("=" * 50)
+    print(f"\nSaved model -> {MODEL_PATH}")
+    print(f"Saved metadata -> {METADATA_PATH}")
+    print(f"Held-out accuracy={test_accuracy:.4f} macro_f1={macro_f1:.4f} weighted_f1={weighted_f1:.4f}")
 
-    # Load data
-    df = load_data()
-
-    # Train
-    pipeline, X_test, y_test = train_model(df)
-
-    # Save
-    save_model(pipeline, X_test, y_test)
-
-    # Quick test predictions
-    print("\n" + "=" * 50)
-    print("Sample Predictions:")
-    print("=" * 50)
-    test_samples = [
-        "lunch at mcdonalds",
-        "uber ride to airport",
-        "netflix subscription",
-        "rent payment",
-        "groceries at whole foods",
-        "doctor visit",
-        "amazon order",
-        "electricity bill",
-        "flight to new york",
-        "movie tickets"
-    ]
-
-    for sample in test_samples:
-        pred = pipeline.predict([sample])[0]
-        proba = pipeline.predict_proba([sample])[0]
-        confidence = proba.max()
-        print(f"  '{sample}' -> {pred} (confidence: {confidence:.2f})")
-
-    print("\nTraining complete!")
 
 if __name__ == "__main__":
     main()

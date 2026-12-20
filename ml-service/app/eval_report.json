@@ -1,0 +1,164 @@
+{
+  "evaluated_at": "2026-12-20T06:42:08.301480+00:00",
+  "synthetic_dataset": {
+    "total_unique_rows": 5400,
+    "unique_base_cores": 1675,
+    "random_split_test_rows": 1080,
+    "random_split_leaked_base_core_rows": 975,
+    "random_split_base_core_leakage_pct": 90.28,
+    "random_split_accuracy": 1.0,
+    "random_split_macro_f1": 1.0
+  },
+  "grouped_no_template_leak_split": {
+    "train_rows": 4356,
+    "test_rows": 1044,
+    "accuracy": 1.0,
+    "macro_f1": 1.0
+  },
+  "independent_ood_eval": {
+    "total_samples": 120,
+    "accuracy": 0.625,
+    "macro_f1": 0.6487,
+    "weighted_f1": 0.6487,
+    "by_language": {
+      "english": {
+        "samples": 48,
+        "accuracy": 0.7708,
+        "macro_f1": 0.7815
+      },
+      "hindi": {
+        "samples": 24,
+        "accuracy": 0.0833,
+        "macro_f1": 0.0133
+      },
+      "hinglish": {
+        "samples": 48,
+        "accuracy": 0.75,
+        "macro_f1": 0.7355
+      }
+    },
+    "misclassified_count": 45,
+    "misclassified_examples": [
+      {
+        "description": "iced latte at third wave 240",
+        "actual": "food",
+        "predicted": "bills",
+        "language": "english"
+      },
+      {
+        "description": "late night maggi near hostel 60",
+        "actual": "food",
+        "predicted": "rent",
+        "language": "english"
+      },
+      {
+        "description": "आज दोपहर का खाना 200",
+        "actual": "food",
+        "predicted": "bills",
+        "language": "hindi"
+      },
+      {
+        "description": "सुबह चाय और बिस्कुट 35",
+        "actual": "food",
+        "predicted": "bills",
+        "language": "hindi"
+      },
+      {
+        "description": "aloo pyaz tamatar 140",
+        "actual": "groceries",
+        "predicted": "bills",
+        "language": "english"
+      },
+      {
+        "description": "paneer curd and coriander 155",
+        "actual": "groceries",
+        "predicted": "food",
+        "language": "english"
+      },
+      {
+        "description": "ghar ka ration aur aata 1100",
+        "actual": "groceries",
+        "predicted": "rent",
+        "language": "hinglish"
+      },
+      {
+        "description": "tel namak aur masale kharide 480",
+        "actual": "groceries",
+        "predicted": "shopping",
+        "language": "hinglish"
+      },
+      {
+        "description": "सब्जी और फल खरीदे 300",
+        "actual": "groceries",
+        "predicted": "bills",
+        "language": "hindi"
+      },
+      {
+        "description": "घर के लिए दूध और ब्रेड 95",
+        "actual": "groceries",
+        "predicted": "bills",
+        "language": "hindi"
+      },
+      {
+        "description": "riksha wale ko diye 30",
+        "actual": "transport",
+        "predicted": "bills",
+        "language": "hinglish"
+      },
+      {
+        "description": "ऑटो का किराया 60",
+        "actual": "transport",
+        "predicted": "bills",
+        "language": "hindi"
+      },
+      {
+        "description": "मेट्रो टिकट 45",
+        "actual": "transport",
+        "predicted": "bills",
+        "language": "hindi"
+      },
+      {
+        "description": "wireless earbuds boat 1499",
+        "actual": "shopping",
+        "predicted": "bills",
+        "language": "english"
+      },
+      {
+        "description": "winter jacket from uniqlo 2999",
+        "actual": "shopping",
+        "predicted": "bills",
+        "language": "english"
+      },
+      {
+        "description": "usb c charging cable 349",
+        "actual": "shopping",
+        "predicted": "bills",
+        "language": "english"
+      },
+      {
+        "description": "nayi jeans aur tshirt li 1600",
+        "actual": "shopping",
+        "predicted": "health",
+        "language": "hinglish"
+      },
+      {
+        "description": "behan ke liye kurti kharidi 950",
+        "actual": "shopping",
+        "predicted": "transport",
+        "language": "hinglish"
+      },
+      {
+        "description": "laptop bag mangwaya online 1299",
+        "actual": "shopping",
+        "predicted": "travel",
+        "language": "hinglish"
+      },
+      {
+        "description": "ghar ke liye parde liye 820",
+        "actual": "shopping",
+        "predicted": "transport",
+        "language": "hinglish"
+      }
+    ]
+  }
+}

@@ -1,163 +1,243 @@
 #!/usr/bin/env python3
 """
-Generate synthetic training data for expense category classification.
-Creates a CSV with expense descriptions and their categories.
+Generate a reproducible, domain-clean synthetic training dataset (English + Indian-English + Hinglish)
+with category-specific merchants and zero cross-category template overlaps.
 """
 
-import pandas as pd
 import random
-from typing import List, Tuple
+from pathlib import Path
+import pandas as pd
 
-# Category templates with example descriptions
-CATEGORY_TEMPLATES = {
-    "food": [
-        "lunch at {place}", "dinner at {place}", "breakfast at {place}",
-        "coffee at {place}", "food delivery from {place}", "groceries from {place}",
-        "snacks from {place}", "meal at {place}", "restaurant {place}",
-        "takeout from {place}", "eating out at {place}", "food court {place}",
-        "pizza from {place}", "burger at {place}", "sandwich from {place}",
-        "coffee and pastry at {place}", "brunch at {place}", "street food {place}"
-    ],
-    "groceries": [
-        "groceries at {place}", "supermarket {place}", "weekly shop at {place}",
-        "food shopping at {place}", "grocery run at {place}", "essentials from {place}",
-        "household items from {place}", "provisions from {place}", "market {place}",
-        "wholesale club {place}", "bulk buying at {place}", "pantry restock at {place}"
-    ],
-    "transport": [
-        "uber to {place}", "lyft to {place}", "taxi to {place}", "bus fare",
-        "metro ticket", "subway fare", "train ticket to {place}", "fuel at {place}",
-        "gas station {place}", "petrol at {place}", "parking at {place}",
-        "toll fee", "flight to {place}", "bus pass", "monthly transit pass",
-        "car maintenance at {place}", "oil change at {place}", "car wash at {place}"
-    ],
-    "shopping": [
-        "shopping at {place}", "bought clothes at {place}", "electronics from {place}",
-        "online order from {place}", "amazon order", "clothing from {place}",
-        "shoes from {place}", "accessories from {place}", "gadgets from {place}",
-        "home decor from {place}", "furniture from {place}", "appliances from {place}",
-        "books from {place}", "gifts from {place}", "mall shopping at {place}"
-    ],
-    "entertainment": [
-        "movie at {place}", "cinema tickets", "netflix subscription", "spotify premium",
-        "concert tickets for {place}", "theater tickets", "gaming at {place}",
-        "bowling at {place}", "arcade at {place}", "amusement park {place}",
-        "streaming service", "video games", "board games at {place}",
-        "comedy show at {place}", "live music at {place}", "event tickets"
-    ],
-    "health": [
-        "pharmacy at {place}", "doctor visit at {place}", "hospital {place}",
-        "dental checkup at {place}", "medicines from {place}", "health checkup at {place}",
-        "physiotherapy at {place}", "eye checkup at {place}", "vitamins from {place}",
-        "supplements from {place}", "medical test at {place}", "clinic visit at {place}",
-        "therapy session at {place}", "wellness at {place}", "gym membership at {place}"
-    ],
-    "education": [
-        "course at {place}", "online course from {place}", "tuition at {place}",
-        "books for {place}", "certification at {place}", "workshop at {place}",
-        "training at {place}", "skillshare subscription", "coursera course",
-        "udemy course", "language learning at {place}", "tutoring at {place}",
-        "exam fees at {place}", "study materials from {place}", "degree at {place}"
-    ],
-    "rent": [
-        "rent for {place}", "apartment rent", "house rent", "room rent at {place}",
-        "monthly rent", "lease payment at {place}", "housing rent at {place}",
-        "pg rent at {place}", "hostel fees at {place}", "accommodation at {place}"
-    ],
-    "bills": [
-        "electricity bill", "water bill", "internet bill", "phone bill",
-        "mobile recharge", "broadband bill", "gas bill", "cable bill",
-        "subscription bill for {place}", "utility bill", "monthly bills",
-        "electricity payment", "water payment", "internet payment"
-    ],
-    "utilities": [
-        "water bill", "electricity bill", "gas bill", "internet bill",
-        "phone bill", "trash collection", "sewage bill", "heating bill",
-        "cooling bill", "utility payment", "municipal charges"
-    ],
-    "travel": [
-        "flight to {place}", "hotel at {place}", "airbnb at {place}",
-        "travel to {place}", "vacation at {place}", "trip to {place}",
-        "booking at {place}", "resort at {place}", "hostel at {place}",
-        "travel insurance", "visa fees for {place}", "passport renewal",
-        "luggage at {place}", "tour at {place}", "excursion at {place}"
-    ],
-    "other": [
-        "miscellaneous at {place}", "random purchase at {place}", "other expense at {place}",
-        "donation to {place}", "charity at {place}", "tip at {place}",
-        "service fee at {place}", "processing fee", "bank charges",
-        "atm fee", "late fee", "penalty at {place}", "fine at {place}"
-    ]
+SEED = 42
+SCRIPT_DIR = Path(__file__).resolve().parent
+OUTPUT_PATH = SCRIPT_DIR / "training_data.csv"
+
+CATEGORY_SPECS = {
+    "food": {
+        "places": [
+            "Swiggy", "Zomato", "Starbucks", "McDonald's", "Domino's", "KFC",
+            "Burger King", "Subway", "Haldiram's", "Bikanervala", "local cafe",
+            "college canteen", "bakery", "street food stall", "restaurant",
+        ],
+        "templates": [
+            "lunch at {place}", "dinner at {place}", "breakfast at {place}",
+            "coffee at {place}", "chai at {place}", "snacks from {place}",
+            "food delivery from {place}", "ordered pizza from {place}",
+            "burger meal at {place}", "biryani from {place}", "momos at {place}",
+            "aaj {place} pe khana khaya", "chai aur samosa at {place}",
+            "nashta kiya {place} me", "paneer roll from {place}",
+            "dinner order {place}", "ice cream at {place}", "tea break at {place}",
+        ],
+    },
+    "groceries": {
+        "places": [
+            "Blinkit", "Zepto", "BigBasket", "DMart", "Reliance Fresh",
+            "More Supermarket", "Nature's Basket", "kirana store", "sabzi mandi",
+            "dairy booth", "Whole Foods", "Walmart", "local market",
+        ],
+        "templates": [
+            "groceries from {place}", "weekly grocery run at {place}",
+            "ordered vegetables from {place}", "fresh fruits from {place}",
+            "milk and bread from {place}", "household staples at {place}",
+            "pantry restock from {place}", "sabzi aur doodh from {place}",
+            "kirana shopping at {place}", "rashan liya {place} se",
+            "eggs and rice from {place}", "cooking oil from {place}",
+            "monthly groceries {place}", "supermarket essentials {place}",
+        ],
+    },
+    "transport": {
+        "places": [
+            "Uber", "Ola", "Rapido", "Metro", "BMTC", "DTC",
+            "HP petrol pump", "Indian Oil", "Bharat Petroleum", "Shell",
+            "office parking", "city toll plaza", "auto stand",
+        ],
+        "templates": [
+            "uber ride to office", "ola cab to station", "rapido bike ride",
+            "auto rickshaw fare", "metro card recharge", "city bus fare",
+            "petrol fill at {place}", "diesel refill at {place}",
+            "parking fee at {place}", "fastag toll at {place}",
+            "cab ride from {place}", "office commute by {place}",
+            "auto diya station ke liye", "car wash and servicing",
+            "two wheeler fuel at {place}", "taxi ride downtown",
+        ],
+    },
+    "shopping": {
+        "places": [
+            "Amazon", "Flipkart", "Myntra", "Ajio", "Meesho", "Nykaa",
+            "Zara", "H&M", "Croma", "Reliance Digital", "Apple Store",
+            "Decathlon", "Westside", "mall",
+        ],
+        "templates": [
+            "online order from {place}", "bought clothes at {place}",
+            "new shoes from {place}", "electronics purchase at {place}",
+            "headphones from {place}", "home decor from {place}",
+            "gift shopping at {place}", "kapde kharide {place} se",
+            "joota aur shirt from {place}", "backpack order on {place}",
+            "skincare order on {place}", "gadgets bought at {place}",
+            "furniture item from {place}", "watch purchased at {place}",
+        ],
+    },
+    "entertainment": {
+        "places": [
+            "Netflix", "Spotify", "Disney+ Hotstar", "Amazon Prime",
+            "YouTube Premium", "PVR Cinemas", "INOX", "BookMyShow",
+            "PlayStation Store", "Steam", "concert arena", "bowling alley",
+        ],
+        "templates": [
+            "{place} monthly subscription", "movie tickets at {place}",
+            "cinema show booked on {place}", "weekend movie at {place}",
+            "concert tickets via {place}", "gaming purchase on {place}",
+            "music streaming {place}", "comedy show ticket {place}",
+            "bowling night at {place}", "arcade games at {place}",
+            "match ticket booked on {place}", "ott renewal {place}",
+        ],
+    },
+    "health": {
+        "places": [
+            "Apollo Pharmacy", "1mg", "PharmEasy", "MedPlus", "Cult.fit",
+            "Max Hospital", "Fortis Clinic", "dental clinic", "eye hospital",
+            "diagnostic lab", "local chemist", "physiotherapy center",
+        ],
+        "templates": [
+            "medicines from {place}", "doctor consultation at {place}",
+            "health checkup at {place}", "blood test at {place}",
+            "dental cleaning at {place}", "eye checkup at {place}",
+            "pharmacy purchase at {place}", "vitamins from {place}",
+            "dawai li {place} se", "gym membership at {place}",
+            "hospital visit {place}", "clinic fee at {place}",
+            "protein supplement from {place}", "medical prescription {place}",
+        ],
+    },
+    "education": {
+        "places": [
+            "Coursera", "Udemy", "edX", "Unacademy", "PhysicsWallah",
+            "Scaler", "university portal", "college library", "coaching center",
+            "Pearson store", "certification board", "language institute",
+        ],
+        "templates": [
+            "online course on {place}", "certification fee at {place}",
+            "tuition fee at {place}", "semester fee {place}",
+            "exam registration on {place}", "textbooks from {place}",
+            "workshop fee at {place}", "study material from {place}",
+            "coding bootcamp {place}", "coaching classes at {place}",
+            "kitab kharidi {place} se", "reference books for exam",
+            "degree application fee {place}", "skill training on {place}",
+        ],
+    },
+    "rent": {
+        "places": [
+            "landlord", "2bhk flat", "pg accommodation", "studio apartment",
+            "hostel room", "shared flat", "society apartment", "NoBroker",
+        ],
+        "templates": [
+            "monthly house rent to {place}", "flat rent paid to {place}",
+            "room rent for {place}", "pg monthly rent {place}",
+            "apartment lease payment {place}", "security deposit for {place}",
+            "hostel room rent {place}", "kamre ka kiraya {place}",
+            "ghar ka kiraya diya", "maintenance and rent for {place}",
+        ],
+    },
+    "bills": {
+        "places": [
+            "Jio", "Airtel", "Vi", "BSNL", "ACT Fibernet",
+            "JioFiber", "Airtel Broadband", "HDFC Credit Card", "ICICI Card",
+            "Tata Play", "insurance portal",
+        ],
+        "templates": [
+            "{place} mobile recharge", "{place} postpaid phone bill",
+            "{place} wifi broadband bill", "{place} internet renewal",
+            "credit card bill payment {place}", "dth recharge on {place}",
+            "prepaid data pack {place}", "phone recharge {place}",
+            "broadband monthly invoice {place}", "cable tv recharge {place}",
+            "annual insurance premium {place}", "loan emi payment {place}",
+        ],
+    },
+    "utilities": {
+        "places": [
+            "BESCOM", "TATA Power", "Adani Electricity", "BSES",
+            "Indane Gas", "HP Gas", "Mahanagar Gas", "water board",
+            "municipal corporation", "society maintenance",
+        ],
+        "templates": [
+            "electricity bill {place}", "power supply bill {place}",
+            "bijli ka bill {place}", "water supply bill {place}",
+            "paani ka bill {place}", "lpg gas cylinder from {place}",
+            "piped gas utility {place}", "cooking gas booking {place}",
+            "garbage collection fee {place}", "municipal water tax {place}",
+            "sewage utility charge {place}", "power backup charges {place}",
+        ],
+    },
+    "travel": {
+        "places": [
+            "IndiGo", "Air India", "Vistara", "IRCTC", "MakeMyTrip",
+            "Goibibo", "Airbnb", "OYO", "Booking.com", "Taj Hotel",
+            "Goa", "Manali", "Jaipur", "Mumbai", "Delhi", "Bangalore",
+        ],
+        "templates": [
+            "flight booking via {place}", "round trip flight to {place}",
+            "train ticket booked on {place}", "hotel stay booked on {place}",
+            "resort booking in {place}", "weekend trip to {place}",
+            "vacation package via {place}", "airbnb stay in {place}",
+            "travel insurance via {place}", "luggage bag for {place} trip",
+            "visa processing fee", "airport shuttle for {place} trip",
+        ],
+    },
+    "other": {
+        "places": [
+            "bank", "charity trust", "temple", "courier service",
+            "laundry shop", "salon", "repair shop", "atm",
+        ],
+        "templates": [
+            "miscellaneous charge at {place}", "donation to {place}",
+            "bank processing fee at {place}", "atm withdrawal fee",
+            "late payment penalty {place}", "courier postage at {place}",
+            "dry cleaning at {place}", "haircut at {place}",
+            "tip left at {place}", "random expense at {place}",
+            "service charge {place}", "gift envelope donation",
+        ],
+    },
 }
 
-# Place names for variety
-PLACES = [
-    "McDonald's", "Starbucks", "Subway", "Domino's", "KFC", "Burger King",
-    "Pizza Hut", "Taco Bell", "Chipotle", "Panera Bread", "Whole Foods",
-    "Walmart", "Target", "Costco", "Trader Joe's", "Safeway", "Kroger",
-    "Amazon", "Best Buy", "Apple Store", "Nike", "Adidas", "Zara",
-    "H&M", "Uniqlo", "Gap", "Old Navy", "Macy's", "Nordstrom",
-    "Uber", "Lyft", "Shell", "BP", "Exxon", "Chevron",
-    "Netflix", "Spotify", "Disney+", "Hulu", "AMC Theaters", "Regal Cinemas",
-    "CVS", "Walgreens", "Rite Aid", "Kaiser", "Mayo Clinic", "Cleveland Clinic",
-    "Coursera", "Udemy", "edX", "Skillshare", "MasterClass", "Duolingo",
-    "Airbnb", "Booking.com", "Expedia", "Marriott", "Hilton", "Hyatt",
-    "Delta", "United", "American Airlines", "Southwest", "JetBlue",
-    "Local Cafe", "Corner Store", "Downtown Mall", "City Center", "Main Street"
-]
 
-def generate_samples(count: int = 5000) -> List[Tuple[str, str]]:
-    """Generate synthetic expense descriptions with categories."""
-    samples = []
+def generate_samples(per_category: int = 450):
+    rng = random.Random(SEED)
+    rows = []
+    time_suffixes = ["", "", "", " today", " yesterday", " aaj", " kal", " last week"]
+    prefixes = ["", "", "paid for ", "spent on "]
 
-    # Ensure balanced distribution
-    categories = list(CATEGORY_TEMPLATES.keys())
-    samples_per_category = count // len(categories)
+    for category, spec in CATEGORY_SPECS.items():
+        places = spec["places"]
+        templates = spec["templates"]
+        seen = set()
+        attempts = 0
+        while len(seen) < per_category and attempts < per_category * 15:
+            attempts += 1
+            tpl = rng.choice(templates)
+            place = rng.choice(places)
+            base = tpl.format(place=place) if "{place}" in tpl else tpl
+            prefix = rng.choice(prefixes)
+            suffix = rng.choice(time_suffixes)
+            desc = f"{prefix}{base}{suffix}".strip().lower()
+            if rng.random() < 0.25:
+                amt = rng.choice([20, 50, 120, 250, 499, 650, 1200, 2500, 4800])
+                unit = rng.choice(["rs", "inr", "₹"])
+                desc = f"{desc} {unit} {amt}"
+            if desc in seen:
+                continue
+            seen.add(desc)
+            rows.append((desc, category))
 
-    for category in categories:
-        templates = CATEGORY_TEMPLATES[category]
-        for _ in range(samples_per_category):
-            template = random.choice(templates)
-            place = random.choice(PLACES)
+    rng.shuffle(rows)
+    return rows
 
-            # Add some variations
-            variations = [
-                template.format(place=place),
-                f"paid for {template.format(place=place)}",
-                f"spent on {template.format(place=place)}",
-                f"{template.format(place=place)} payment",
-            ]
-
-            desc = random.choice(variations)
-
-            # Add amount sometimes
-            if random.random() < 0.3:
-                amount = random.randint(5, 500)
-                desc = f"{desc} ${amount}"
-
-            # Add date context sometimes
-            if random.random() < 0.2:
-                time_context = random.choice(["yesterday", "today", "last week", "this morning", "last night"])
-                desc = f"{desc} {time_context}"
-
-            samples.append((desc.lower(), category))
-
-    # Shuffle
-    random.shuffle(samples)
-    return samples
 
 def main():
-    print("Generating training data...")
-    samples = generate_samples(10000)
+    rows = generate_samples(per_category=450)
+    df = pd.DataFrame(rows, columns=["description", "category"])
+    df.to_csv(OUTPUT_PATH, index=False)
+    print(f"Saved {len(df)} unique samples to {OUTPUT_PATH}")
+    print(df["category"].value_counts().to_string())
 
-    df = pd.DataFrame(samples, columns=["description", "category"])
-    df.to_csv("datasets/training_data.csv", index=False)
-
-    print(f"Generated {len(samples)} samples")
-    print(f"Category distribution:")
-    print(df['category'].value_counts())
-    print("\nSample data:")
-    print(df.head(20))
 
 if __name__ == "__main__":
     main()

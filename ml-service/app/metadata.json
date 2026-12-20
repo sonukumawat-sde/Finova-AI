@@ -1,5 +1,6 @@
 {
   "model_type": "TF-IDF + MultinomialNB",
+  "trained_at": "2026-12-20T06:29:04.195733+00:00",
   "categories": [
     "food",
     "groceries",
@@ -14,6 +15,10 @@
     "travel",
     "other"
   ],
+  "dataset_total_unique": 5400,
+  "training_samples": 4320,
+  "test_samples": 1080,
+  "vocab_size": 2818,
   "vectorizer_params": {
     "max_features": 5000,
     "ngram_range": [
@@ -25,8 +30,195 @@
     "max_df": 0.95
   },
   "classifier_params": {
-    "alpha": 1.0
+    "alpha": 0.5
   },
-  "training_samples": 2860,
-  "test_accuracy": 0.9373079287031346
+  "test_accuracy": 1.0,
+  "macro_f1": 1.0,
+  "weighted_f1": 1.0,
+  "cv_f1_weighted_mean": 1.0,
+  "cv_f1_weighted_std": 0.0,
+  "per_class_f1": {
+    "food": 1.0,
+    "groceries": 1.0,
+    "transport": 1.0,
+    "shopping": 1.0,
+    "entertainment": 1.0,
+    "health": 1.0,
+    "education": 1.0,
+    "rent": 1.0,
+    "bills": 1.0,
+    "utilities": 1.0,
+    "travel": 1.0,
+    "other": 1.0
+  },
+  "confusion_matrix": [
+    [
+      90,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      90,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      90,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      90,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      90,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      90,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      90,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      90,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      90,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      90,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      90,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      90
+    ]
+  ]
 }
