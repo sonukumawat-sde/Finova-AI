@@ -30,12 +30,7 @@ const connectDB = async () => {
       console.log('MongoDB reconnected');
     });
 
-    // Graceful shutdown
-    process.on('SIGINT', async () => {
-      await mongoose.connection.close();
-      console.log('MongoDB connection closed due to app termination');
-      process.exit(0);
-    });
+    // Remove duplicate SIGINT handler — index.js coordinates graceful HTTP + DB shutdown
 
   } catch (error) {
     console.error('Database connection failed:', error.message);

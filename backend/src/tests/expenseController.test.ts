@@ -1,63 +1,55 @@
-// Basic test to verify test infrastructure works
 import { describe, it, expect } from 'vitest';
-import { MongoClient } from 'mongodb';
-import { Expense } from '../models/Expense.js';
+import mongoose from 'mongoose';
+import Expense from '../models/Expense.js';
+import { parseExpenseDeterministic } from '../controllers/expenseController.js';
 
-describe('Expense Model - Test Infrastructure', () => {
-  let mongoClient: MongoClient;
-  let db: any;
-
-  beforeEach(async () => {
-    // Connect to in-memory MongoDB
-    const mongoUri = 'mongodb://127.0.0.1:27017/finova-test';
-    mongoClient = await MongoClient.connect(mongoUri);
-    db = mongoClient.db('finova-test');
-  });
-
-  afterEach(async () => {
-    await mongoClient.close();
-    await mongoose.connection.close();
-  });
-
-  it('should create an expense with minor unit storage', async () => {
-    const expenseData = {
-      userId: 'test-user-1',
-      amountMinor: 50000, // ₹500.00 in paise
+describe('Expense Model & Parser', () => {
+  it('validates a valid expense document with minor units', () => {
+    const expense = new Expense({
+      userId: new mongoose.Types.ObjectId(),
+      amountMinor: 50000,
       currency: 'INR',
-      category: 'Food & Dining',
+      category: 'food',
       note: 'Lunch at restaurant',
       transactionDate: new Date(),
       source: 'web',
-    };
+    });
 
-    const expense = new Expense(expenseData);
-    await expense.save();
-
-    expect(expense._id).toBeDefined();
+    const validationError = expense.validateSync();
+    expect(validationError).toBeUndefined();
     expect(expense.amountMinor).toBe(50000);
-    expect(expense.amount).toBe(500.00); // Should expose major units
-    expect(expense.category).toBe('Food & Dining');
-    expect(expense.source).toBe('web');
+    expect(expense.amount).toBe(500);
+    expect(expense.category).toBe('food');
   });
 
-  it('should calculate remaining budget correctly', async () => {
-    const expenseData = {
-      userId: 'test-user-2',
-      amountMinor: 25000, // ₹250.00
+  it('rejects invalid expense category', () => {
+    const expense = new Expense({
+      userId: new mongoose.Types.ObjectId(),
+      amountMinor: 25000,
       currency: 'INR',
-      category: 'Shopping',
-      note: 'New shoes',
+      category: 'invalid_category',
+      note: 'Test',
       transactionDate: new Date(),
       source: 'web',
-    };
+    });
 
-    const expense = new Expense(expenseData);
-    await expense.save();
+    const validationError = expense.validateSync();
+    expect(validationError).toBeDefined();
+    expect(validationError?.errors.category).toBeDefined();
+  });
 
-    // Test that amount is stored correctly in minor units
-    expect(expense.amountMinor).toBe(25000);
-    // Convert to major units
-    const major = expense.amountMinor / 100;
-    expect(major).toBe(250.00);
+  it('parses natural language expense messages deterministically', () => {
+    const lunch = parseExpenseDeterministic('Spent 250 on lunch at cafe today');
+    expect(lunch).not.toBeNull();
+    expect(lunch?.amount).toBe(250);
+    expect(lunch?.category).toBe('food');
+
+    const uber = parseExpenseDeterministic('Paid Rs 420.50 for Uber yesterday');
+    expect(uber).not.toBeNull();
+    expect(uber?.amount).toBe(420.5);
+    expect(uber?.category).toBe('transport');
+
+    const noAmount = parseExpenseDeterministic('bought coffee without price');
+    expect(noAmount).toBeNull();
   });
 });

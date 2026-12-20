@@ -6,9 +6,8 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "nodemon src/index.js",
-    "test": "vitest run",
-    "test:integration": "supertest",
-    "test:e2e": "playwright test"
+    "test": "node scripts/run-tests.js run",
+    "test:watch": "node scripts/run-tests.js"
   },
   "keywords": [],
   "author": "",

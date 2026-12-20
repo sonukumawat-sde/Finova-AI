@@ -1,149 +1,73 @@
 import User from '../models/User.js';
 import Expense from '../models/Expense.js';
-import axios from 'axios';
 import { format } from 'date-fns';
+import { parseHybrid } from './expenseController.js';
 
-// ML service URL for category prediction
-const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://localhost:8000';
+const VALID_CATEGORIES = [
+  'food', 'groceries', 'transport', 'shopping', 'entertainment',
+  'health', 'education', 'rent', 'bills', 'utilities', 'travel', 'other',
+];
 
-/**
- * Parse natural language expense message
- * Extracts amount, category, note, and date from user message
- */
-const parseExpenseMessage = async (message) => {
-  try {
-    // Call ML service for category prediction
-    const response = await axios.post(`${ML_SERVICE_URL}/predict`, {
-      description: message
-    }, { timeout: 5000 });
+const escapeXml = (str) =>
+  String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
 
-    const predictedCategory = response.data.category;
-    const confidence = response.data.confidence;
-
-    // Simple regex-based extraction for amount and date
-    // Amount patterns: "₹500", "Rs 500", "500 rupees", "$50", "50 dollars", "500"
-    const amountPatterns = [
-      /(?:₹|Rs\.?|INR)\s*(\d+(?:[.,]\d+)?)/i,
-      /(\d+(?:[.,]\d+)?)\s*(?:rupees?|rs|inr)/i,
-      /(\d+(?:[.,]\d+)?)\s*(?:\$|USD|dollars?)/i,
-      /(\d+(?:[.,]\d+)?)/
-    ];
-
-    let amount = null;
-    for (const pattern of amountPatterns) {
-      const match = message.match(pattern);
-      if (match) {
-        amount = parseFloat(match[1].replace(',', ''));
-        break;
-      }
-    }
-
-    // Date patterns: "today", "yesterday", "2024-01-15", "15/01/2024", "Jan 15"
-    let date = new Date();
-    const today = new Date();
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-
-    const lowerMessage = message.toLowerCase();
-    if (lowerMessage.includes('today')) {
-      date = today;
-    } else if (lowerMessage.includes('yesterday')) {
-      date = yesterday;
-    } else {
-      // Try to parse date from message
-      const datePatterns = [
-        /(\d{4}-\d{2}-\d{2})/,  // YYYY-MM-DD
-        /(\d{2}\/\d{2}\/\d{4})/, // DD/MM/YYYY
-        /(\d{2}-\d{2}-\d{4})/,   // DD-MM-YYYY
-        /(\w{3}\s+\d{1,2})/,     // Jan 15
-      ];
-      for (const pattern of datePatterns) {
-        const match = message.match(pattern);
-        if (match) {
-          const parsed = new Date(match[1]);
-          if (!isNaN(parsed.getTime())) {
-            date = parsed;
-            break;
-          }
-        }
-      }
-    }
-
-    // Extract note (remove amount and category indicators)
-    let note = message;
-    if (amount) {
-      note = note.replace(/(?:₹|Rs\.?|INR|\$|USD)\s*\d+(?:[.,]\d+)?/gi, '');
-      note = note.replace(/\d+(?:[.,]\d+)?\s*(?:rupees?|rs|inr|dollars?)/gi, '');
-    }
-    // Remove date indicators
-    note = note.replace(/\b(today|yesterday)\b/gi, '');
-    note = note.replace(/\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4}|\d{2}-\d{2}-\d{4}|\w{3}\s+\d{1,2}/g, '');
-    note = note.trim().replace(/^[.,\s]+|[.,\s]+$/g, '');
-
-    return {
-      amount,
-      category: predictedCategory,
-      confidence,
-      note: note || 'WhatsApp expense',
-      date
-    };
-  } catch (error) {
-    console.error('ML service error:', error.message);
-    // Fallback: use keyword matching
-    return fallbackParseExpense(message);
-  }
+const sendTwiml = (res, message, status = 200) => {
+  const twiml = `<?xml version="1.0" encoding="UTF-8"?>\n<Response>\n  <Message>${escapeXml(message)}</Message>\n</Response>`;
+  res.set('Content-Type', 'text/xml');
+  return res.status(status).send(twiml);
 };
 
-/**
- * Fallback parsing when ML service is unavailable
- */
-const fallbackParseExpense = (message) => {
-  const lowerMessage = message.toLowerCase();
-  const categories = {
-    food: ['food', 'lunch', 'dinner', 'breakfast', 'meal', 'restaurant', 'cafe', 'snack'],
-    groceries: ['grocery', 'groceries', 'supermarket', 'market', 'vegetables', 'fruits'],
-    transport: ['uber', 'ola', 'taxi', 'bus', 'train', 'metro', 'fuel', 'petrol', 'diesel', 'parking'],
-    shopping: ['shopping', 'bought', 'purchase', 'amazon', 'flipkart', 'mall', 'clothes', 'shoes'],
-    entertainment: ['movie', 'cinema', 'netflix', 'spotify', 'game', 'concert', 'show'],
-    health: ['doctor', 'hospital', 'medicine', 'pharmacy', 'medical', 'health', 'clinic'],
-    education: ['course', 'book', 'study', 'education', 'learning', 'udemy', 'coursera'],
-    rent: ['rent', 'rental'],
-    bills: ['bill', 'electricity', 'water', 'internet', 'wifi', 'phone', 'mobile', 'recharge'],
-    utilities: ['utility', 'gas', 'electric'],
-    travel: ['travel', 'flight', 'hotel', 'trip', 'vacation', 'booking'],
-    other: []
-  };
-
-  let predictedCategory = 'other';
-  for (const [category, keywords] of Object.entries(categories)) {
-    if (keywords.some(keyword => lowerMessage.includes(keyword))) {
-      predictedCategory = category;
-      break;
-    }
-  }
-
-  // Extract amount
-  const amountMatch = message.match(/(?:₹|Rs\.?|INR|\$|USD)?\s*(\d+(?:[.,]\d+)?)/i);
-  const amount = amountMatch ? parseFloat(amountMatch[1].replace(',', '')) : null;
-
-  return {
-    amount,
-    category: predictedCategory,
-    confidence: 0.5,
-    note: message,
-    date: new Date()
-  };
+const normalizeWhatsAppFrom = (number) => {
+  const raw = String(number || '').trim();
+  return raw.startsWith('whatsapp:') ? raw : `whatsapp:${raw}`;
 };
 
-/**
- * Format currency for display
- */
+const getConfiguredWebhookUrl = () => {
+  if (process.env.TWILIO_WEBHOOK_URL) return process.env.TWILIO_WEBHOOK_URL;
+  const base = process.env.TWILIO_WEBHOOK_BASE_URL || process.env.API_URL || 'http://localhost:5000';
+  return `${base.replace(/\/$/, '')}/api/v1/whatsapp/webhook`;
+};
+
 const formatCurrency = (amountMinor, currency = 'INR') => {
   const major = amountMinor / 100;
-  if (currency === 'INR') {
-    return `₹${major.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+  try {
+    return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: 2,
+    }).format(major);
+  } catch {
+    return `${currency} ${major.toFixed(2)}`;
   }
-  return `$${major.toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
+};
+
+/**
+ * Unified expense message parser (reuses the exact 3-tier Groq + ML + deterministic pipeline).
+ * Respects user.currency and disables Groq retries so webhooks finish inside Twilio's 15s limit.
+ */
+export const parseExpenseMessage = async (message, defaultCurrency = 'INR') => {
+  const parsed = await parseHybrid(message, {
+    defaultCurrency,
+    groqTimeoutMs: 6500,
+    groqMaxRetries: 0,
+  });
+  if (!parsed) {
+    return { amount: null, category: 'other', confidence: 0, note: message, date: new Date(), currency: defaultCurrency };
+  }
+  return {
+    amount: parsed.amount,
+    currency: parsed.currency || defaultCurrency,
+    category: VALID_CATEGORIES.includes(parsed.category) ? parsed.category : 'other',
+    confidence: typeof parsed.confidence === 'number' ? parsed.confidence : 0.7,
+    note: parsed.note || 'WhatsApp expense',
+    date: new Date(`${parsed.date}T00:00:00.000Z`),
+    parser: parsed.parser,
+  };
 };
 
 /**
@@ -152,119 +76,127 @@ const formatCurrency = (amountMinor, currency = 'INR') => {
  */
 export const handleWhatsAppMessage = async (req, res) => {
   try {
-    const { From, Body, MessageSid } = req.body;
+    const { From, Body, MessageSid } = req.body || {};
 
     if (!From || !Body) {
-      return res.status(400).json({ error: 'Missing required fields' });
+      return sendTwiml(res, 'Missing sender or message body.', 400);
     }
 
-    // Extract phone number from WhatsApp format: "whatsapp:+1234567890"
-    const phoneNumber = From.replace('whatsapp:', '').replace('+', '');
+    const rawPhone = String(From).replace(/^whatsapp:/i, '').replace(/[\s()-]+/g, '').trim();
+    const digitsOnly = rawPhone.replace(/^\+/, '');
+    const withPlus = `+${digitsOnly}`;
 
-    // Find user by phone number
-    const user = await User.findOne({ phone: phoneNumber });
+    const user = await User.findOne({ phone: { $in: [rawPhone, digitsOnly, withPlus] } });
 
     if (!user) {
-      // Send welcome message for unregistered users
-      const twiml = `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Message>Welcome to Finova AI! 🎉
-
-Please register on our web app first, then link your WhatsApp number in Settings to start tracking expenses via WhatsApp.
-
-Visit: ${process.env.CLIENT_URL || 'http://localhost:5173'}/register</Message>
-</Response>`;
-      res.set('Content-Type', 'text/xml');
-      return res.send(twiml);
+      return sendTwiml(
+        res,
+        `Welcome to Finova AI! Please register on our web app first and verify your WhatsApp number in Settings.\nVisit: ${process.env.CLIENT_URL || 'http://localhost:5173'}/register`
+      );
     }
 
-    // Check if user has WhatsApp notifications enabled
+    const allowUnverifiedDev =
+      process.env.NODE_ENV !== 'production' && process.env.ALLOW_UNVERIFIED_WHATSAPP === 'true';
+    if (!user.phoneVerified && !allowUnverifiedDev) {
+      return sendTwiml(
+        res,
+        'Your WhatsApp number is not verified yet. Please complete OTP verification in Settings on Finova AI.'
+      );
+    }
+
     if (!user.notificationPreferences?.whatsapp) {
-      const twiml = `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Message>WhatsApp expense tracking is disabled. Enable it in Settings on the web app.</Message>
-</Response>`;
-      res.set('Content-Type', 'text/xml');
-      return res.send(twiml);
+      return sendTwiml(
+        res,
+        'WhatsApp expense tracking is disabled. Enable it in Settings on the web app.'
+      );
     }
 
-    // Check for duplicate message (idempotency)
-    const existingExpense = await Expense.findOne({ externalMessageId: MessageSid });
-    if (existingExpense) {
-      const twiml = `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Message>This message was already processed.</Message>
-</Response>`;
-      res.set('Content-Type', 'text/xml');
-      return res.send(twiml);
+    // Check MessageSid idempotency BEFORE undo/category commands to prevent duplicate mutations on Twilio retry
+    if (MessageSid) {
+      const existingExpense = await Expense.findOne({ externalMessageId: MessageSid });
+      if (existingExpense) {
+        return sendTwiml(res, 'This message was already processed.');
+      }
     }
 
-    // Parse the expense message
-    const parsed = await parseExpenseMessage(Body);
+    const trimmedBody = String(Body).trim();
 
+    if (/^undo$/i.test(trimmedBody)) {
+      const lastExpense = await Expense.findOneAndDelete({
+        userId: user._id,
+        source: 'whatsapp',
+      }).sort({ createdAt: -1 });
+
+      if (!lastExpense) {
+        return sendTwiml(res, 'No recent WhatsApp expense found to undo.');
+      }
+
+      return sendTwiml(
+        res,
+        `Undone: deleted ${lastExpense.category.toUpperCase()} expense of ${formatCurrency(lastExpense.amountMinor, lastExpense.currency)}.`
+      );
+    }
+
+    const categoryMatch = trimmedBody.match(/^category\s*:\s*([a-z]+)$/i);
+    if (categoryMatch) {
+      const nextCategory = categoryMatch[1].toLowerCase();
+      if (!VALID_CATEGORIES.includes(nextCategory)) {
+        return sendTwiml(res, `Invalid category. Choose one of: ${VALID_CATEGORIES.join(', ')}`);
+      }
+      const updated = await Expense.findOneAndUpdate(
+        { userId: user._id, source: 'whatsapp' },
+        { $set: { category: nextCategory } },
+        { sort: { createdAt: -1 }, new: true }
+      );
+      if (!updated) {
+        return sendTwiml(res, 'No recent WhatsApp expense found to update.');
+      }
+      return sendTwiml(res, `Updated last expense category to ${nextCategory.toUpperCase()}.`);
+    }
+
+    const parsed = await parseExpenseMessage(trimmedBody, user.currency || 'INR');
     if (!parsed.amount) {
-      const twiml = `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Message>I couldn't detect an amount in your message. Please include an amount like "₹500 lunch" or "Spent 50 dollars on groceries".</Message>
-</Response>`;
-      res.set('Content-Type', 'text/xml');
-      return res.send(twiml);
+      return sendTwiml(
+        res,
+        'I could not detect a valid positive amount. Try e.g. "Rs 500 lunch" or "Aaj chai par 20 rupaye".'
+      );
     }
 
-    // Convert amount to minor units (paise/cents)
     const amountMinor = Math.round(parsed.amount * 100);
+    const expenseCurrency = parsed.currency || user.currency || 'INR';
 
-    // Create expense
-    const expense = await Expense.create({
-      userId: user._id,
-      amountMinor,
-      currency: user.currency,
-      category: parsed.category,
-      note: parsed.note,
-      transactionDate: parsed.date,
-      source: 'whatsapp',
-      externalMessageId: MessageSid
-    });
-
-    // Get category emoji
-    const categoryEmojis = {
-      food: '🍔', groceries: '🛒', transport: '🚌', shopping: '🛍️',
-      entertainment: '🎮', health: '💊', education: '📚', rent: '🏠',
-      bills: '📄', utilities: '💡', travel: '✈️', other: '📦'
-    };
-    const emoji = categoryEmojis[parsed.category] || '📦';
-
-    // Format response
-    const formattedAmount = formatCurrency(amountMinor, user.currency);
-    const formattedDate = format(parsed.date, 'MMM dd, yyyy');
-
-    let confidenceText = '';
-    if (parsed.confidence < 0.7) {
-      confidenceText = ` (I'm ${Math.round(parsed.confidence * 100)}% sure this is ${parsed.category}. Reply "category: [correct category]" to fix it.)`;
+    try {
+      await Expense.create({
+        userId: user._id,
+        amountMinor,
+        currency: expenseCurrency,
+        category: parsed.category,
+        note: String(parsed.note || 'WhatsApp expense').slice(0, 200),
+        transactionDate: parsed.date,
+        source: 'whatsapp',
+        ...(MessageSid ? { externalMessageId: MessageSid } : {}),
+      });
+    } catch (createErr) {
+      // Atomic idempotency guard against concurrent Twilio webhook retries
+      if (createErr?.code === 11000) {
+        return sendTwiml(res, 'This message was already processed.');
+      }
+      throw createErr;
     }
 
-    const twiml = `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Message>✅ Expense recorded!
+    const formattedAmount = formatCurrency(amountMinor, expenseCurrency);
+    const formattedDate = format(parsed.date, 'MMM dd, yyyy');
+    const confidenceText = parsed.confidence < 0.7
+      ? `\n(${Math.round(parsed.confidence * 100)}% confident. Reply "category: <name>" to change it.)`
+      : '';
 
-${emoji} ${parsed.category.toUpperCase()}: ${formattedAmount}
-📝 ${parsed.note}
-📅 ${formattedDate}${confidenceText}
-
-Reply "undo" to delete this expense.</Message>
-</Response>`;
-
-    res.set('Content-Type', 'text/xml');
-    res.send(twiml);
-
+    return sendTwiml(
+      res,
+      `Expense recorded!\n\nCategory: ${parsed.category.toUpperCase()}\nAmount: ${formattedAmount}\nNote: ${parsed.note}\nDate: ${formattedDate}${confidenceText}\n\nReply "undo" to delete this expense.`
+    );
   } catch (error) {
-    console.error('WhatsApp webhook error:', error);
-    const twiml = `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Message>Sorry, something went wrong. Please try again later.</Message>
-</Response>`;
-    res.set('Content-Type', 'text/xml');
-    res.status(500).send(twiml);
+    console.error('WhatsApp webhook error:', error.message);
+    return sendTwiml(res, 'Sorry, something went wrong. Please try again later.', 500);
   }
 };
 
@@ -273,40 +205,45 @@ Reply "undo" to delete this expense.</Message>
  * POST /api/v1/whatsapp/status
  */
 export const handleWhatsAppStatus = async (req, res) => {
-  // Log status for monitoring
-  console.log('WhatsApp status callback:', req.body.MessageSid, req.body.MessageStatus);
-  res.status(200).send('OK');
+  return res.status(200).send('OK');
 };
 
 /**
- * Send WhatsApp message to user
+ * Send WhatsApp message ONLY to the authenticated user's own verified number
  * POST /api/v1/whatsapp/send
  */
 export const sendWhatsAppMessage = async (req, res) => {
   try {
-    const { phone, message } = req.body;
+    const { message } = req.body;
+    const targetPhone = req.user?.phone;
 
-    if (!phone || !message) {
-      return res.status(400).json({ error: 'Phone and message are required' });
+    if (!targetPhone || !req.user?.phoneVerified) {
+      return res.status(403).json({
+        success: false,
+        error: 'Verify your WhatsApp phone number in Settings before sending messages.',
+      });
     }
 
-    const twilioClient = (await import('twilio')).default(
+    if (!process.env.TWILIO_ACCOUNT_SID || !process.env.TWILIO_AUTH_TOKEN || !process.env.TWILIO_WHATSAPP_NUMBER) {
+      return res.status(503).json({ success: false, error: 'Twilio WhatsApp is not configured on the server' });
+    }
+
+    const twilioMod = await import('twilio');
+    const twilioClient = twilioMod.default(
       process.env.TWILIO_ACCOUNT_SID,
       process.env.TWILIO_AUTH_TOKEN
     );
 
-    const formattedPhone = phone.startsWith('whatsapp:') ? phone : `whatsapp:${phone}`;
-
     const result = await twilioClient.messages.create({
-      from: `whatsapp:${process.env.TWILIO_WHATSAPP_NUMBER}`,
-      to: formattedPhone,
-      body: message
+      from: normalizeWhatsAppFrom(process.env.TWILIO_WHATSAPP_NUMBER),
+      to: normalizeWhatsAppFrom(targetPhone),
+      body: String(message).trim().slice(0, 500),
     });
 
-    res.json({ success: true, messageSid: result.sid });
+    return res.json({ success: true, messageSid: result.sid });
   } catch (error) {
-    console.error('Send WhatsApp error:', error);
-    res.status(500).json({ error: 'Failed to send message' });
+    console.error('Send WhatsApp error:', error.message);
+    return res.status(500).json({ success: false, error: 'Failed to send message' });
   }
 };
 
@@ -315,10 +252,13 @@ export const sendWhatsAppMessage = async (req, res) => {
  * GET /api/v1/whatsapp/config
  */
 export const getWhatsAppConfig = async (req, res) => {
-  res.json({
-    configured: !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_WHATSAPP_NUMBER),
-    webhookUrl: `${process.env.API_URL || 'http://localhost:5000'}/api/v1/whatsapp/webhook`
+  return res.json({
+    success: true,
+    configured: Boolean(
+      process.env.TWILIO_ACCOUNT_SID &&
+      process.env.TWILIO_AUTH_TOKEN &&
+      process.env.TWILIO_WHATSAPP_NUMBER
+    ),
+    webhookUrl: getConfiguredWebhookUrl(),
   });
 };
-
-export { parseExpenseMessage };

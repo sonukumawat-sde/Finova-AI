@@ -1,6 +1,8 @@
 import express from 'express';
 import { body, param, query } from 'express-validator';
 import { protect } from '../middlewares/authMiddleware.js';
+import { aiParseLimiter } from '../middlewares/rateLimitMiddleware.js';
+import { validateRequest } from '../middlewares/validateMiddleware.js';
 import {
   getMyExpenses,
   getExpenses,
@@ -11,108 +13,132 @@ import {
   updateExpense,
   exportExpensesCSV,
   getAnalytics,
+  getMLServiceStatus,
 } from '../controllers/expenseController.js';
+
+const CATEGORIES = [
+  'food', 'groceries', 'transport', 'shopping', 'entertainment',
+  'health', 'education', 'rent', 'bills', 'utilities', 'travel', 'other',
+];
 
 const router = express.Router();
 
-// GET /api/v1/expenses/my - Get expenses for logged-in user (simpler endpoint)
-router.get(
-  '/my',
-  protect,
-  getMyExpenses
-);
+// All expense routes require authentication
+router.use(protect);
 
-// GET /api/v1/expenses - Get all expenses for logged-in user with filtering and pagination
+// Static routes MUST come before /:id to avoid route shadowing
+
+// GET /api/v1/expenses/my - Get all expenses for logged-in user
+router.get('/my', getMyExpenses);
+
+// GET /api/v1/expenses/export - Export expenses as CSV
 router.get(
-  '/',
-  protect,
+  '/export',
   [
-    query('page').optional().isInt({ min: 1 }).withMessage('Page must be a positive integer'),
-    query('limit').optional().isInt({ min: 1, max: 100 }).withMessage('Limit must be between 1 and 100'),
-    query('category').optional().isIn([
-      'food', 'groceries', 'transport', 'shopping', 'entertainment',
-      'health', 'education', 'rent', 'bills', 'utilities', 'travel', 'other'
-    ]),
+    query('category').optional().isIn([...CATEGORIES, 'all']),
     query('source').optional().isIn(['web', 'whatsapp']),
+    query('search').optional().isString().isLength({ max: 100 }),
     query('startDate').optional().isISO8601(),
     query('endDate').optional().isISO8601(),
   ],
-  getExpenses
+  validateRequest,
+  exportExpensesCSV
 );
 
-// GET /api/v1/expenses/:id - Get single expense
+// GET /api/v1/expenses/ml-status - Live Python FastAPI ML service health
+router.get('/ml-status', getMLServiceStatus);
+
+// GET /api/v1/expenses/analytics - Get expense analytics
 router.get(
-  '/:id',
-  protect,
+  '/analytics',
   [
-    param('id').isMongoId().withMessage('Invalid expense ID'),
+    query('category').optional().isIn([...CATEGORIES, 'all']),
+    query('source').optional().isIn(['web', 'whatsapp']),
+    query('search').optional().isString().isLength({ max: 100 }),
+    query('startDate').optional().isISO8601(),
+    query('endDate').optional().isISO8601(),
   ],
-  getExpense
-);
-
-// POST /api/v1/expenses - Create a new expense
-router.post(
-  '/',
-  protect,
-  [
-    body('amountMinor').optional().isInt({ min: 0 }).withMessage('Amount must be a positive number'),
-    body('amount').optional().isNumeric().withMessage('Amount must be a valid number'),
-    body('currency').optional().isIn(['INR', 'USD', 'EUR', 'GBP', 'AED']),
-    body('category').optional().isIn([
-      'food', 'groceries', 'transport', 'shopping', 'entertainment',
-      'health', 'education', 'rent', 'bills', 'utilities', 'travel', 'other'
-    ]),
-    body('note').optional().isString().isLength({ max: 200 }),
-    body('transactionDate').optional().isISO8601().toDate(),
-    body('source').optional().isIn(['web', 'whatsapp']),
-  ],
-  createExpense
+  validateRequest,
+  getAnalytics
 );
 
 // POST /api/v1/expenses/parse - Parse natural language expense message
 router.post(
   '/parse',
+  aiParseLimiter,
+  [
+    body('message').isString().trim().notEmpty().withMessage('Message is required')
+      .isLength({ max: 500 }).withMessage('Message cannot exceed 500 characters'),
+  ],
+  validateRequest,
   parseExpense
 );
+
+// GET /api/v1/expenses - List expenses with filtering, search, sorting, and pagination
+router.get(
+  '/',
+  [
+    query('page').optional().isInt({ min: 1 }).withMessage('Page must be a positive integer'),
+    query('limit').optional().isInt({ min: 1, max: 100 }).withMessage('Limit must be between 1 and 100'),
+    query('category').optional().isIn([...CATEGORIES, 'all']),
+    query('source').optional().isIn(['web', 'whatsapp']),
+    query('sort').optional().isIn(['newest', 'oldest', 'highest', 'lowest']),
+    query('search').optional().isString().isLength({ max: 100 }),
+    query('startDate').optional().isISO8601(),
+    query('endDate').optional().isISO8601(),
+  ],
+  validateRequest,
+  getExpenses
+);
+
+// POST /api/v1/expenses - Create a new expense
+router.post(
+  '/',
+  [
+    body('amountMinor').optional().isInt({ min: 1 }).withMessage('Amount must be greater than 0'),
+    body('amount').optional().isFloat({ gt: 0 }).withMessage('Amount must be greater than 0'),
+    body('currency').optional().isIn(['INR', 'USD', 'EUR', 'GBP', 'AED']),
+    body('category').optional().isIn(CATEGORIES).withMessage('Invalid category'),
+    body('note').optional().isString().isLength({ max: 200 }),
+    body('description').optional().isString().isLength({ max: 200 }),
+    body('transactionDate').optional().isISO8601(),
+    body('date').optional().isISO8601(),
+    body('source').optional().isIn(['web', 'whatsapp']),
+  ],
+  validateRequest,
+  createExpense
+);
+
+// GET /api/v1/expenses/:id - Get single expense
+router.get(
+  '/:id',
+  [param('id').isMongoId().withMessage('Invalid expense ID')],
+  validateRequest,
+  getExpense
+);
+
+// PATCH & PUT /api/v1/expenses/:id - Update an expense
+const updateValidators = [
+  param('id').isMongoId().withMessage('Invalid expense ID'),
+  body('amountMinor').optional().isInt({ min: 1 }).withMessage('Amount must be greater than 0'),
+  body('amount').optional().isFloat({ gt: 0 }).withMessage('Amount must be greater than 0'),
+  body('currency').optional().isIn(['INR', 'USD', 'EUR', 'GBP', 'AED']),
+  body('category').optional().isIn(CATEGORIES).withMessage('Invalid category'),
+  body('note').optional().isString().isLength({ max: 200 }),
+  body('description').optional().isString().isLength({ max: 200 }),
+  body('transactionDate').optional().isISO8601(),
+  body('date').optional().isISO8601(),
+];
+
+router.patch('/:id', updateValidators, validateRequest, updateExpense);
+router.put('/:id', updateValidators, validateRequest, updateExpense);
 
 // DELETE /api/v1/expenses/:id - Delete an expense
 router.delete(
   '/:id',
-  protect,
-  [
-    param('id').isMongoId().withMessage('Invalid expense ID'),
-  ],
+  [param('id').isMongoId().withMessage('Invalid expense ID')],
+  validateRequest,
   deleteExpense
-);
-
-// PATCH /api/v1/expenses/:id - Update an expense
-router.patch(
-  '/:id',
-  protect,
-  [
-    param('id').isMongoId().withMessage('Invalid expense ID'),
-    body('category').optional().isIn([
-      'food', 'groceries', 'transport', 'shopping', 'entertainment',
-      'health', 'education', 'rent', 'bills', 'utilities', 'travel', 'other'
-    ]),
-    body('note').optional().isString().isLength({ max: 200 }),
-    body('transactionDate').optional().isISO8601().toDate(),
-  ],
-  updateExpense
-);
-
-// CSV export endpoint
-router.get(
-  '/export',
-  protect,
-  exportExpensesCSV
-);
-
-// GET /api/v1/expenses/analytics - Get expense analytics
-router.get(
-  '/analytics',
-  protect,
-  getAnalytics
 );
 
 export default router;

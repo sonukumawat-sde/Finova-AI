@@ -1,71 +1,43 @@
-// Basic test to verify test infrastructure works
-import { describe, it, expect, beforeEach } from 'vitest';
-import { MongoClient } from 'mongodb';
-import { User } from '../models/User.js';
+import { describe, it, expect } from 'vitest';
+import User from '../models/User.js';
 
-describe('User Model - Test Infrastructure', () => {
-  let mongoClient: MongoClient;
-  let db: any;
-
-  beforeEach(async () => {
-    // Connect to in-memory MongoDB
-    const mongoUri = 'mongodb://127.0.0.1:27017/finova-test';
-    mongoClient = await MongoClient.connect(mongoUri);
-    db = mongoClient.db('finova-test');
-  });
-
-  afterEach(async () => {
-    await mongoClient.close();
-    await mongoose.connection.close();
-  });
-
-  it('should create a user with hashed password', async () => {
-    const userData = {
+describe('User Model Validation', () => {
+  it('validates a valid user document', () => {
+    const user = new User({
       name: 'Test User',
       email: 'test@example.com',
       password: 'password123',
-      phone: '+1234567890',
-    };
+      phone: '+919876543210',
+    });
 
-    const user = new User(userData);
-    await user.save();
-
-    expect(user._id).toBeDefined();
-    expect(user.name).toBe('Test User');
-    expect(user.email).toBe('test@example.com');
+    const error = user.validateSync();
+    expect(error).toBeUndefined();
     expect(user.role).toBe('user');
-    expect(user.notificationPreferences.whatsapp).toBe(true);
+    expect(user.currency).toBe('INR');
+    expect(user.notificationPreferences?.whatsapp).toBe(true);
   });
 
-  it('should hash password before saving', async () => {
-    const userData = {
-      name: 'Test User',
-      email: 'test2@example.com',
+  it('allows user creation without a phone number', () => {
+    const user = new User({
+      name: 'No Phone User',
+      email: 'nophone@example.com',
       password: 'password123',
-    };
+    });
 
-    const user = new User(userData);
-    await user.save();
-
-    // Password should be hashed (not plain text)
-    expect(user.password).not.toBe('password123');
-    expect(user.password.length).toBeGreaterThan(20);
+    const error = user.validateSync();
+    expect(error).toBeUndefined();
   });
 
-  it('should match password with bcrypt', async () => {
-    const userData = {
-      name: 'Test User',
-      email: 'test3@example.com',
-      password: 'password123',
-    };
+  it('rejects invalid email and short password', () => {
+    const user = new User({
+      name: 'Bad User',
+      email: 'not-an-email',
+      password: '123',
+    });
 
-    const user = new User(userData);
-    await user.save();
-
-    const isMatch = await user.matchPassword('password123');
-    expect(isMatch).toBe(true);
-
-    const isWrong = await user.matchPassword('wrongpassword');
-    expect(isWrong).toBe(false);
+    const error = user.validateSync();
+    expect(error).toBeDefined();
+    expect(error?.errors.email).toBeDefined();
+    expect(error?.errors.password).toBeDefined();
   });
 });

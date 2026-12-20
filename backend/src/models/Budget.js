@@ -1,124 +1,157 @@
 import mongoose from 'mongoose';
 
-const budgetSchema = new mongoose.Schema({
-  userId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'User',
-    required: true,
-    index: true
+const budgetSchema = new mongoose.Schema(
+  {
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+    },
+    amountMinor: {
+      type: Number,
+      required: [true, 'Budget amount is required'],
+      min: [0, 'Budget amount cannot be negative'],
+      validate: {
+        validator: Number.isInteger,
+        message: 'Budget amount must be an integer in minor units',
+      },
+    },
+    currency: {
+      type: String,
+      required: true,
+      default: 'INR',
+      enum: ['INR', 'USD', 'EUR', 'GBP', 'AED'],
+    },
+    month: {
+      type: Number,
+      required: true,
+      min: 1,
+      max: 12,
+    },
+    year: {
+      type: Number,
+      required: true,
+      min: 2020,
+      max: 2100,
+    },
   },
-  amountMinor: {
-    type: Number,
-    required: [true, 'Budget amount is required'],
-    min: [0, 'Budget amount must be positive']
-  },
-  currency: {
-    type: String,
-    required: true,
-    enum: ['INR', 'USD', 'EUR', 'GBP', 'AED'],
-    default: 'INR'
-  },
-  month: {
-    type: Number,
-    required: true,
-    min: 1,
-    max: 12
-  },
-  year: {
-    type: Number,
-    required: true
-  },
-  spentMinor: {
-    type: Number,
-    default: 0
-  },
-  createdAt: {
-    type: Date,
-    default: Date.now
-  },
-  updatedAt: {
-    type: Date,
-    default: Date.now
+  {
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
   }
-}, {
-  timestamps: true
-});
+);
 
-// Unique constraint: one budget per user per month/year
 budgetSchema.index({ userId: 1, month: 1, year: 1 }, { unique: true });
 
-// Virtual for amount in major units
 budgetSchema.virtual('amount').get(function () {
-  if (this.currency === 'INR') return this.amountMinor / 100;
   return this.amountMinor / 100;
 });
 
-// Virtual for remaining budget
-budgetSchema.virtual('remaining').get(function () {
-  return this.amountMinor - this.spentMinor;
-});
-
-// Virtual for utilization percentage
-budgetSchema.virtual('utilizationPercentage').get(function () {
-  if (this.amountMinor === 0) return 0;
-  return Math.min((this.spentMinor / this.amountMinor) * 100, 100);
-});
-
-// Static method to get or create budget
-budgetSchema.statics.getOrCreateBudget = async function (userId, month, year, amountMinor) {
-  let budget = await this.findOne({ userId, month, year });
-
-  if (budget) {
-    // Update spent amount if needed
-    return budget;
-  }
-
-  budget = await this.create({
-    userId,
-    month,
-    year,
-    amountMinor
-  });
-
-  return budget;
+budgetSchema.statics.upsertBudget = async function (
+  userId,
+  month,
+  year,
+  amountMinor,
+  currency = 'INR'
+) {
+  return this.findOneAndUpdate(
+    { userId, month, year },
+    { $set: { amountMinor: Math.round(amountMinor), currency } },
+    { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+  );
 };
 
-// Static method to get budget status
-budgetSchema.statics.getBudgetStatus = async function (userId, month, year) {
+/**
+ * Compute live budget status using MongoDB aggregation.
+ * Scopes expenses to the budget's currency so currencies are never summed together.
+ * Returns uncapped utilization % and alertLevel ('none' | 'normal' | 'warning' | 'exceeded').
+ */
+budgetSchema.statics.getBudgetStatus = async function (
+  userId,
+  month,
+  year,
+  fallbackCurrency = 'INR'
+) {
+  const Expense = mongoose.model('Expense');
   const budget = await this.findOne({ userId, month, year });
+
+  const targetCurrency = budget?.currency || fallbackCurrency || 'INR';
+  const startOfMonth = new Date(Date.UTC(year, month - 1, 1));
+  const endOfMonth = new Date(Date.UTC(year, month, 1));
+
+  const userObjectId =
+    userId instanceof mongoose.Types.ObjectId
+      ? userId
+      : new mongoose.Types.ObjectId(String(userId));
+
+  const [agg] = await Expense.aggregate([
+    {
+      $match: {
+        userId: userObjectId,
+        currency: targetCurrency,
+        transactionDate: { $gte: startOfMonth, $lt: endOfMonth },
+      },
+    },
+    {
+      $group: {
+        _id: null,
+        spentMinor: { $sum: '$amountMinor' },
+        count: { $sum: 1 },
+      },
+    },
+  ]);
+
+  const spentMinor = agg?.spentMinor || 0;
 
   if (!budget) {
     return {
       hasBudget: false,
+      month,
+      year,
+      amountMinor: 0,
       amount: 0,
-      spent: 0,
-      remaining: 0,
-      utilization: 0
+      spentMinor,
+      spent: spentMinor / 100,
+      remainingMinor: -spentMinor,
+      remaining: -spentMinor / 100,
+      utilization: 0,
+      alertLevel: 'none',
+      currency: targetCurrency,
     };
   }
 
-  // Calculate spending for the month from expenses
-  const Expense = mongoose.model('Expense');
-  const startOfMonth = new Date(year, month - 1, 1);
-  const endOfMonth = new Date(year, month, 1);
+  const remainingMinor = budget.amountMinor - spentMinor;
+  const utilization =
+    budget.amountMinor > 0
+      ? Number(((spentMinor / budget.amountMinor) * 100).toFixed(2))
+      : spentMinor > 0
+        ? 100
+        : 0;
 
-  const expenses = await Expense.find({
-    userId,
-    transactionDate: {
-      $gte: startOfMonth,
-      $lt: endOfMonth
-    }
-  });
-
-  const spentMinor = expenses.reduce((sum, exp) => sum + exp.amountMinor, 0);
+  let alertLevel = 'normal';
+  if (budget.amountMinor > 0 && spentMinor > budget.amountMinor) {
+    alertLevel = 'exceeded';
+  } else if (budget.amountMinor > 0 && utilization >= 80) {
+    alertLevel = 'warning';
+  } else if (budget.amountMinor === 0 && spentMinor > 0) {
+    alertLevel = 'exceeded';
+  }
 
   return {
+    _id: budget._id,
     hasBudget: true,
+    month,
+    year,
+    amountMinor: budget.amountMinor,
     amount: budget.amountMinor / 100,
+    spentMinor,
     spent: spentMinor / 100,
-    remaining: (budget.amountMinor - spentMinor) / 100,
-    utilization: Math.min((spentMinor / budget.amountMinor) * 100, 100),
-    budgetId: budget._id
+    remainingMinor,
+    remaining: remainingMinor / 100,
+    utilization,
+    alertLevel,
+    currency: targetCurrency,
   };
 };
 

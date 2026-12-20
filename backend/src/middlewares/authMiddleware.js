@@ -4,36 +4,43 @@ import User from '../models/User.js';
 export const protect = async (req, res, next) => {
   let token;
 
-  // Check for token in Authorization header
-  if (req.headers.authorization?.startsWith('Bearer')) {
-    try {
-      token = req.headers.authorization.split(' ')[1];
-      const decoded = jwt.verify(token, process.env.JWT_ACCESS_SECRET);
-      req.user = await User.findById(decoded.id).select('-password -__v');
-      next();
-    } catch (err) {
-      res.status(401).json({ message: 'Not authorized, token failed' });
+  if (req.cookies?.token) {
+    token = req.cookies.token;
+  } else if (req.headers.authorization?.startsWith('Bearer ')) {
+    token = req.headers.authorization.split(' ')[1];
+  }
+
+  if (!token) {
+    return res.status(401).json({ success: false, error: 'Not authorized, no token provided' });
+  }
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_ACCESS_SECRET, { algorithms: ['HS256'] });
+    const user = await User.findById(decoded.id).select('-password -__v');
+
+    if (!user) {
+      return res.status(401).json({ success: false, error: 'Not authorized, user no longer exists' });
     }
-  } else if (req.cookies && req.cookies.token) {
-    // Check for token in cookies (for httpOnly cookie auth)
-    try {
-      token = req.cookies.token;
-      const decoded = jwt.verify(token, process.env.JWT_ACCESS_SECRET);
-      req.user = await User.findById(decoded.id).select('-password -__v');
-      next();
-    } catch (err) {
-      res.status(401).json({ message: 'Not authorized, token failed' });
+
+    if ((decoded.tv ?? 0) !== (user.tokenVersion || 0)) {
+      return res.status(401).json({ success: false, error: 'Session revoked, please log in again' });
     }
-  } else {
-    res.status(401).json({ message: 'Not authorized, no token' });
+
+    req.user = user;
+    return next();
+  } catch (err) {
+    const message = err.name === 'TokenExpiredError'
+      ? 'Session expired, please log in again'
+      : 'Not authorized, invalid token';
+    return res.status(401).json({ success: false, error: message });
   }
 };
 
 export const authorize = (...roles) => {
   return (req, res, next) => {
     if (!req.user || !roles.includes(req.user.role)) {
-      res.status(403).json({ message: 'Not authorized as user' });
+      return res.status(403).json({ success: false, error: 'Forbidden: insufficient permissions' });
     }
-    next();
+    return next();
   };
 };
